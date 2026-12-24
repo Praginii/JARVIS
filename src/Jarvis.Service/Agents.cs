@@ -32,7 +32,7 @@ public sealed class AgentHub : IDisposable
 
     static readonly HashSet<string> SafeBackgroundTools = new(StringComparer.OrdinalIgnoreCase)
     {
-        "look_up", "news_search", "github_search", "web_read",
+        "look_up", "news_search", "youtube_search", "github_search", "web_read",
         "plan_read", "task_add", "task_set",
         "memory_search", "memory_save",
         "file_find", "system_info", "windows_list",
@@ -50,15 +50,17 @@ public sealed class AgentHub : IDisposable
     };
 
     readonly Kernel k;
+    readonly string _dir;
     readonly ConcurrentDictionary<string, CancellationTokenSource> _running = new();
     readonly ConcurrentDictionary<string, ConcurrentQueue<string>> _inbox = new();
     readonly SemaphoreSlim _slots = new(MaxConcurrent, MaxConcurrent);
 
-    public string Dir => Path.Combine(Paths.Data, "agents");
+    public string Dir => _dir;
 
     public AgentHub(Kernel kernel)
     {
         k = kernel;
+        _dir = Path.Combine(Paths.Data, "agents");
         k.Db.Exec("""
             CREATE TABLE IF NOT EXISTS agent_jobs(
                 id TEXT PRIMARY KEY,
@@ -141,6 +143,7 @@ public sealed class AgentHub : IDisposable
                 }
 
                 var finalText = sb.ToString();
+                Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
                 File.WriteAllText(reportPath, finalText, Encoding.UTF8);
                 var status = failed == children.Count ? "failed" : "done";
                 var summary = $"Team finished {children.Count - failed}/{children.Count} agents ({totalSteps} total steps). Report: {reportPath}";
@@ -234,6 +237,7 @@ public sealed class AgentHub : IDisposable
                 md.AppendLine($"Steps ({steps.Count}): {(steps.Count > 0 ? string.Join(" → ", steps) : "none")}");
                 md.AppendLine();
                 md.AppendLine(answer);
+                Directory.CreateDirectory(Path.GetDirectoryName(job.ReportPath)!);
                 File.WriteAllText(job.ReportPath, md.ToString(), Encoding.UTF8);
 
                 FinishJob(job.Id, "done", answer, steps.Count);

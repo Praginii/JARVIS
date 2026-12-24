@@ -6,6 +6,7 @@ using Jarvis.Service;
 namespace Jarvis.Tests;
 
 /// <summary>Tests for OpenClaw-inspired AgentHub: single agent execution, Markdown report, parallel team, stop, and SOUL.md loading.</summary>
+[Collection("GlobalModels")]
 public sealed class AgentHubTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "jarvis-agents-" + Guid.NewGuid().ToString("n"));
@@ -81,5 +82,15 @@ public sealed class AgentHubTests : IDisposable
         var ctx = k.Learner.ContextBlock();
         Assert.Contains("SOUL.md instructions", ctx);
         Assert.Contains("calmly like JARVIS", ctx);
+    }
+
+    [Fact]
+    public async Task Alt_f4_redirects_to_window_close_and_youtube_search_is_registered()
+    {
+        var run = new Run();
+        var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+        Assert.Contains("youtube_search", tools.Keys);
+        var msg = await tools["hotkey"].Run(Json.Element(new { keys = "alt+f4" }), default);
+        Assert.Contains("window(op='close'", msg);
     }
 }

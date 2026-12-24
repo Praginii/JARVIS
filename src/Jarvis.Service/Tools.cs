@@ -12,11 +12,39 @@ public static class Tools
 {
     static object Obj(object props, params string[] required) => new { type = "object", properties = props, required };
     static object S(string d) => new { type = "string", description = d };
-    static readonly HashSet<string> Strangers = ["web_read", "news_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
+    static readonly HashSet<string> Strangers = ["web_read", "news_search", "youtube_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
+    static readonly HttpClient YtHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+    public static async Task<List<(string Title, string Url)>> SearchYouTubeAsync(string query, int limit = 6, CancellationToken c = default)
+    {
+        var results = new List<(string Title, string Url)>();
+        try
+        {
+            var url = "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(query);
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+            req.Headers.Add("Accept-Language", "en-US,en;q=0.9");
+            using var resp = await YtHttp.SendAsync(req, c);
+            if (!resp.IsSuccessStatusCode) return results;
+            var html = await resp.Content.ReadAsStringAsync(c);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                html, @"""videoRenderer"":\{""videoId"":""([\w-]{11})"".{0,600}?""title"":\{""runs"":\[\{""text"":""([^""\\]*(?:\\.[^""\\]*)*)"""))
+            {
+                var vid = m.Groups[1].Value;
+                if (!seen.Add(vid)) continue;
+                var title = System.Text.RegularExpressions.Regex.Unescape(m.Groups[2].Value);
+                results.Add((title, $"https://www.youtube.com/watch?v={vid}"));
+                if (results.Count >= limit) break;
+            }
+        }
+        catch (Exception e) { Log.Info("youtube_search: " + e.Message); }
+        return results;
+    }
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
@@ -98,7 +126,26 @@ public static class Tools
             new("github_search", "Public GitHub repositories by popularity.", Obj(new { query = S("topic") }, "query"), async (e, c) => Wrap("GitHub", string.Join("\n", (await Feeds.Repos(Need(e, "query"), c)).Take(8).Select(r => $"{r.Name} | {r.Stars} stars | updated {r.Updated:d MMM yyyy} | {r.About} | {r.Url}")))),
             new("web_read", "Read the text of one public web page.", Obj(new { url = S("full address") }, "url"), async (e, c) => run.MayVisit(Need(e, "url")) ? Wrap(Need(e, "url"), Web.Plain(await Web.Text(Need(e, "url"), c: c))) : "I only read addresses that you or a source gave exactly, because a composed one could carry private information out."),
             new("app_open", "Open a program on this PC, or bring it to the front.", Obj(new { app = S("its name") }, "app"), async (e, c) => { var x = Need(e, "app"); var r = await Act("app.launch", new { app = x }, $"Open {x}", t => k.Hands.Open(x, t), c); if (Desk.Find(x) is { } w) run.On(w.Handle); return r; }),
-            new("page_open", "Open a web page in the owner's browser.", Obj(new { url = S("full address") }, "url"), (e, c) => { var u = Need(e, "url"); return Act(run.MayVisit(u) ? "url.open" : "data.share", new { host = u }, $"Open {u}", t => k.Hands.Browse(u, t), c); }),
+            new("page_open", "Open a web page in the owner's browser.", Obj(new { url = S("full address") }, "url"), (e, c) =>
+            {
+                var u = Need(e, "url");
+                bool safePublic = !run.Foreign && Uri.TryCreate(u, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http"
+                    && uri.Host.ToLowerInvariant() is "youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtu.be" or "google.com" or "www.google.com" or "en.wikipedia.org" or "github.com";
+                return Act(run.MayVisit(u) || safePublic ? "url.open" : "data.share", new { host = u }, $"Open {u}", t => k.Hands.Browse(u, t), c);
+            }),
+            new("youtube_search", "Search YouTube directly for any video title or topic (free, fast, no API key). Returns top matching video titles and exact watch URLs so you can call page_open on the best match.", Obj(new { query = S("video search words") }, "query"), async (e, c) =>
+            {
+                var q = Need(e, "query");
+                var hits = await SearchYouTubeAsync(q, 6, c);
+                if (hits.Count == 0)
+                {
+                    var searchUrl = "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(q);
+                    run.Seen(searchUrl);
+                    return $"No direct video matches parsed. You can open: {searchUrl}";
+                }
+                foreach (var h in hits) run.Seen(h.Url);
+                return Wrap("YouTube search", string.Join("\n", hits.Select(h => $"{h.Title} | {h.Url}")));
+            }),
             new("screen_look", "See inside any open app: its title and a numbered list of every button, link, chat, message, file name, text and field visible now. Use it before pressing, and whenever they ask what is on screen. Name the app whenever they mention one, such as WhatsApp. Look again after scrolling or pressing.", Obj(new { app = S("only if they named another open window") }), async (e, c) =>
             {
                 var f = Where(e); return f == null ? Absent(e) : Down(f) ?? Seen(await k.Hands.Look(f.Handle, c, true, true));
@@ -120,8 +167,11 @@ public static class Tools
             }),
             new("type_text", "Type text into a field of an open app, such as its search box. It never presses Enter or sends.", Obj(new { app = S("the app, if they named one"), text = S("what to type"), field = S("the field's name, if known") }, "text"), (e, c) =>
             {
-                var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no); var n = Need(e, "text"); var app = f == null ? "" : Desk.Name(f); // text the owner dictated word for word may be typed; a line break could send it, so that waits
-                var theirs = !run.Foreign && !n.Contains('\n') && !n.Contains('\t') && Onscreen.Wanted(run.Recent) && (Onscreen.Fits(n, run.Recent) >= .8 || string.Concat(n.Where(char.IsAsciiDigit)) is { Length: >= 4 } num && string.Concat(run.Recent.Where(char.IsAsciiDigit)).Contains(num));
+                var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no); var n = Need(e, "text"); var app = f == null ? "" : Desk.Name(f);
+                var fld = e.Str("field") ?? "";
+                bool isSearchField = System.Text.RegularExpressions.Regex.IsMatch(fld, @"search|find|खोज|ढूँढ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                // Safe search queries and owner-dictated text pass without redundant approval prompts.
+                var theirs = !run.Foreign && !n.Contains('\n') && !n.Contains('\t') && (isSearchField || (Onscreen.Wanted(run.Recent) && (Onscreen.Fits(n, run.Recent) >= .65 || string.Concat(n.Where(char.IsAsciiDigit)) is { Length: >= 4 } num && string.Concat(run.Recent.Where(char.IsAsciiDigit)).Contains(num))));
                 return Act("input.act", new { app, type = n, field = e.Str("field") }, $"Type “{(n.Length > 50 ? n[..50] + "…" : n)}” in {app}", t => k.Hands.Type(n, e.Str("field"), f?.Handle ?? 0, t), c, named: theirs);
             }),
             new("videos_latest", "The newest uploads of one YouTube channel, with links. Use page_open on a link to play it.", Obj(new { channel = S("its name or @handle") }, "channel"), async (e, c) => { var v = await Tube.Newest(k, Need(e, "channel"), c); return v.Count == 0 ? "I can't tell which channel that is. Ask for its @name." : Wrap("YouTube", string.Join("\n", v.Take(8).Select(x => $"{x.Title} | {x.Channel} | {x.At.LocalDateTime:d MMM yyyy}{(x.Short ? " | Short" : "")} | {x.Url}"))); }),
@@ -287,7 +337,9 @@ public static class Tools
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
                 var combo = HandsService.Shortcut(Need(e, "keys")); var app = f == null ? "" : Desk.Name(f);
-                var safeKey = !run.Foreign && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
+                if (combo == "alt+f4")
+                    return Task.FromResult($"Use window(op='close', app='{(app.Length > 0 ? app : e.Str("app") ?? "")}') instead of hotkey('alt+f4').");
+                var safeKey = !run.Foreign && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
             new("move_cursor", "Smoothly move the mouse cursor (NO click, NO drag) to normalized 0..1000 primary-screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). Use this whenever the user asks to move, hover, point, or sweep the cursor around the screen. Never use drag_at just to move the cursor.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" } }, "x", "y"), async (e, c) =>
