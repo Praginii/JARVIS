@@ -11,9 +11,26 @@ namespace Jarvis.Service;
 public sealed class Secrets(string folder)
 {
     static readonly byte[] Salt = "jarvis.v1"u8.ToArray();
+    static readonly byte[] LegacySalt = "itachi.v1"u8.ToArray();
     string File_(string name) => Path.Combine(folder, string.Concat(name.Where(c => char.IsLetterOrDigit(c) || c is '.' or '-')) + ".bin");
     public void Set(string name, string value) { Directory.CreateDirectory(folder); File.WriteAllBytes(File_(name), ProtectedData.Protect(Encoding.UTF8.GetBytes(value), Salt, DataProtectionScope.CurrentUser)); }
-    public string? Get(string name) { try { return File.Exists(File_(name)) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(File_(name)), Salt, DataProtectionScope.CurrentUser)) : null; } catch (CryptographicException) { return null; } }
+    public string? Get(string name)
+    {
+        var path = File_(name);
+        if (!File.Exists(path)) return null;
+        var raw = File.ReadAllBytes(path);
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(raw, Salt, DataProtectionScope.CurrentUser)); }
+        catch (CryptographicException)
+        {
+            try
+            {
+                var plain = Encoding.UTF8.GetString(ProtectedData.Unprotect(raw, LegacySalt, DataProtectionScope.CurrentUser));
+                Set(name, plain); // transparently re-encrypt with current salt
+                return plain;
+            }
+            catch (CryptographicException) { return null; }
+        }
+    }
     public bool Has(string name) => File.Exists(File_(name));
     public void Remove(string name) { if (Has(name)) File.Delete(File_(name)); }
 }
