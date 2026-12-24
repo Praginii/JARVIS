@@ -73,4 +73,15 @@ public sealed class FreefallTests : IDisposable
         Assert.True(Onscreen.Ordered("किओस्क पोर्टल में प्रिंट सक्सेस का मैसेज आ रहा है, उसे ओके कर दीजिए।", "OK", "button"));
         Assert.True(Onscreen.Fits("OK", "उसे ओके कर दीजिए") >= .8);
     }
+
+    [Fact]
+    public void Move_cursor_tool_exists_and_hindi_cursor_verbs_are_recognized()
+    {
+        Assert.True(Onscreen.Wanted("माउस पॉइंटर को स्क्रीन के चारों तरफ घुमाइए।"));
+        Assert.True(Onscreen.Wanted("drag this shape"));
+        var run = new Run();
+        var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+        Assert.Contains("move_cursor", tools.Keys);
+        Assert.Equal("Moving cursor", Tools.Doing("move_cursor"));
+    }
 }

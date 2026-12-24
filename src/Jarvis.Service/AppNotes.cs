@@ -20,10 +20,10 @@ public static partial class AppNotes
     {
         ["mspaint"] = "For ribbon tools (Rectangle, Oval, Select, Brushes, colors), ALWAYS call screen_look then press(number) — never guess click_at on the ribbon. For drawing on the canvas, call vision_grid or vision_zoom first, then drag_at(x1,y1,x2,y2).",
         ["paint"] = "For ribbon tools (Rectangle, Oval, Select, Brushes, colors), ALWAYS call screen_look then press(number) — never guess click_at on the ribbon. For drawing on the canvas, call vision_grid or vision_zoom first, then drag_at(x1,y1,x2,y2).",
-        ["chrome"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), m=mute, f=fullscreen.",
-        ["msedge"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), m=mute, f=fullscreen.",
-        ["firefox"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), m=mute, f=fullscreen.",
-        ["brave"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), m=mute, f=fullscreen.",
+        ["chrome"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",
+        ["msedge"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",
+        ["firefox"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",
+        ["brave"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",
         ["code"] = "Prefer hotkey shortcuts (ctrl+p quick open, ctrl+shift+p command palette, ctrl+s save) or screen_look + press.",
     };
 

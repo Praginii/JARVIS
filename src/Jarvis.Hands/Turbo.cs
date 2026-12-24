@@ -262,6 +262,24 @@ public sealed partial class HandsService
     public static (int X, int Y) ScreenPoint(int normX, int normY, int width, int height) =>
         ((int)Math.Round(normX / 1000.0 * Math.Max(1, width - 1)), (int)Math.Round(normY / 1000.0 * Math.Max(1, height - 1)));
 
+    /// <summary>Smoothly moves the real cursor (no click, no drag) to normalized 0..1000 primary-screen coordinates.</summary>
+    public async Task<Outcome> MoveCursor(int normX, int normY, CancellationToken c = default)
+    {
+        if (normX is < 0 or > 1000 || normY is < 0 or > 1000)
+            throw new ArgumentException("Coordinates must be between 0 and 1000.");
+
+        await One.WaitAsync(c);
+        try
+        {
+            var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
+            pointer?.Move(sx, sy);
+            if (!await Glide(sx, sy, 280, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped moving the cursor."); }
+            await Task.Delay(60, c);
+            return new(true, $"Moved cursor to ({sx}, {sy}).", true, new { x = sx, y = sy, normX, normY });
+        }
+        finally { One.Release(); }
+    }
+
     /// <summary>Moves the real cursor smoothly and clicks at normalized 0..1000 primary-screen coordinates (from live screen vision).</summary>
     public async Task<Outcome> ClickAt(int normX, int normY, string button = "left", int count = 1, CancellationToken c = default)
     {
