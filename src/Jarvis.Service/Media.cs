@@ -31,9 +31,15 @@ public static class Media
     static async Task<(int Code, string Err, string Out)> Run(string exe, IEnumerable<string> args, CancellationToken c)
     {
         var i = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true }; foreach (var a in args) i.ArgumentList.Add(a);
-        using var p = Process.Start(i)!; Leash.Hold(p); p.PriorityClass = ProcessPriorityClass.BelowNormal; var e = p.StandardError.ReadToEndAsync(CancellationToken.None); var o = p.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        try { await p.WaitForExitAsync(c); } catch (OperationCanceledException) { p.Kill(true); throw; }
-        return (p.ExitCode, await e, await o);
+        Process p;
+        try { p = Process.Start(i)!; }
+        catch (System.ComponentModel.Win32Exception ex) { throw new InvalidOperationException($"FFmpeg ({exe}) isn't installed on this PC. Install FFmpeg to use video and subtitle tools.", ex); }
+        using (p)
+        {
+            Leash.Hold(p); p.PriorityClass = ProcessPriorityClass.BelowNormal; var e = p.StandardError.ReadToEndAsync(CancellationToken.None); var o = p.StandardOutput.ReadToEndAsync(CancellationToken.None);
+            try { await p.WaitForExitAsync(c); } catch (OperationCanceledException) { p.Kill(true); throw; }
+            return (p.ExitCode, await e, await o);
+        }
     }
 
     public static async Task<double> Length(string file, CancellationToken c = default) => double.TryParse((await Run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], c)).Out.Trim(), CultureInfo.InvariantCulture, out var d) ? d : throw new InvalidOperationException("That file isn't a video I can read.");

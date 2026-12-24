@@ -19,7 +19,7 @@ public sealed class Readings
 /// </summary>
 public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
 {
-    public override string Id => "cockpit"; public float B, Cx; public bool Online, Mic; public string VoiceState = "Voice off"; public Readings R = new(); public Spring In = new(0, 7, 1);
+    public override string Id => "cockpit"; public float B, Cx; public bool Online, Mic; public string VoiceState = "Voice off"; public Readings R = new(); public new Spring In = new(0, 7, 1);
     public override void Build() { } protected override void Paint() { }
     static Vector2 V(float x, float y) => new(x, y);
     void Plate(string key, Vector2[] p, float z = 0) { if (In.V > .02f) E.Put(Fx.Metal, E.Shape("hud." + key, () => Forge.Plate(p, 16, 2.6f)), Matrix4x4.CreateTranslation(0, 0, z), Vector4.Lerp(new(.030f, .072f, .135f, 1), new(.110f, .020f, .030f, 1), E.Crimson).Al(In.V), new(1, .62f, 0, 0)); }
@@ -58,7 +58,7 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
         E.World = Matrix4x4.Identity; E.Alpha = 1;
     }
 
-    void Clock(float q, Vector4 c, Vector4 pale)
+    new void Clock(float q, Vector4 c, Vector4 pale)
     {
         float cx = E.W / 2f, y = -(1 - Mo.Out(q)) * 90; E.World = Matrix4x4.CreateTranslation(-Lean.X * 6, y - Lean.Y * 4, 0); E.Layer(); E.Alpha = q;
         Plate("crown", [V(cx - 214, 0), V(cx + 214, 0), V(cx + 180, 27), V(cx - 180, 27)]); E.Quad(Fx.Glass, cx - 150, 30, 300, 92, Tone.Ice, new(1, 2, Dense, 22), new(300, 92, .8f, 0));

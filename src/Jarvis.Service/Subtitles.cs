@@ -46,7 +46,10 @@ public static class Subtitles
         try
         {
             var i = new ProcessStartInfo("ffmpeg") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true }; foreach (var a in new[] { "-hide_banner", "-loglevel", "error", "-nostdin", "-i", file, "-vn", "-ac", "1", "-ar", Rate.ToString(), "-f", "f32le", pcm }) i.ArgumentList.Add(a);
-            using var p = Process.Start(i)!; Leash.Hold(p); var err = p.StandardError.ReadToEndAsync(CancellationToken.None); try { await p.WaitForExitAsync(c); } catch (OperationCanceledException) { p.Kill(true); throw; } await err; if (p.ExitCode != 0 || !File.Exists(pcm)) return new(false, "That file has no sound I can read.");
+            Process p;
+            try { p = Process.Start(i)!; }
+            catch (System.ComponentModel.Win32Exception) { return new(false, "FFmpeg isn't installed on this PC. Install FFmpeg to make subtitles."); }
+            using (p) { Leash.Hold(p); var err = p.StandardError.ReadToEndAsync(CancellationToken.None); try { await p.WaitForExitAsync(c); } catch (OperationCanceledException) { p.Kill(true); throw; } await err; if (p.ExitCode != 0 || !File.Exists(pcm)) return new(false, "That file has no sound I can read."); }
             var b = await File.ReadAllBytesAsync(pcm, c); var s = new float[b.Length / 4]; Buffer.BlockCopy(b, 0, s, 0, s.Length * 4); var lines = new List<Line>();
             foreach (var (from, to) in Pieces(s)) { c.ThrowIfCancellationRequested(); at?.Invoke(from / (double)s.Length); var o = from / (double)Rate; lines.AddRange((await hear(s[from..to], c)).Select(l => l with { From = l.From + o, To = Math.Min(l.To, (to - from) / (double)Rate) + o })); }
             lines = [.. lines.Where(l => l.Text.Trim().Length > 0)]; if (lines.Count == 0) return new(false, "I couldn't hear any speech in it.");

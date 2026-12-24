@@ -17,7 +17,7 @@ public static class Calling
         }
         float[] Pad(float[] a, double gain = 1, double noise = 0) { var p = new float[a.Length + 28800]; for (int i = 0; i < a.Length; i++) p[i + 14400] = (float)(a[i] * gain); if (noise > 0) for (int i = 0; i < p.Length; i++) p[i] += (float)((rnd.NextDouble() * 2 - 1) * noise); return p; }
         static int Woke(float[] a) { using var e = new Ears(false); lock (Ready) e.EnableWake(true); int n = 0; e.Woken += () => n++; for (int i = 0; i + Mic.Frame <= a.Length; i += Mic.Frame) e.Hear(a[i..(i + Mic.Frame)]); return n; }
-        var calls = new List<(string Set, float[] Sound)>(); var talk = new List<(string What, float[] Sound)>(); string Lang(int vo, string t) => t.Any(x => x > 0x900 && x < 0x980) ? "hi" : vo is >= 31 and <= 34 ? "hinglish" : "en";
+        var calls = new List<(string Set, float[] Sound)>(); var talk = new List<(string What, float[] Sound)>();
         foreach (var vo in voices)
         {
             var hi = vo is >= 31 and <= 34; var one = await Say(hi ? "जार्विस" : "Jarvis.", hi ? "hi" : "en", vo); calls.Add(("name alone", Pad(one))); calls.Add(("name, quiet voice", Pad(one, .12))); calls.Add(("name, quiet and noisy", Pad(one, .25, .006)));
