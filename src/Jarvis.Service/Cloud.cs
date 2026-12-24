@@ -28,7 +28,8 @@ public sealed record Provider(string Id, string Name, string Base, string KeyPag
 /// <summary>The online AI the owner chose, used only with their key and only while they allow cloud thinking.</summary>
 public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) : IMind
 {
-    readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromMinutes(2) }; DateTime _rest; readonly HashSet<string> _without = [];
+    readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(45) }; DateTime _rest; readonly HashSet<string> _without = [];
+    public string? LastError { get; private set; }
     public Provider Chosen => Provider.Of(settings.Get("cloud.provider", "gemini")) ?? Provider.All[0];
     public string Id => Chosen.Id;
     string Base(Provider p) => (p.Id == "custom" ? settings.Get("cloud.url", "") : p.Base).TrimEnd('/');
@@ -51,12 +52,48 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
         return q;
     }
 
-    public Task<JsonElement> Chat(JsonArray messages, JsonArray? tools, bool deep, int maxTokens, JsonNode? schema, CancellationToken c) => Chat(Chosen, messages, tools, deep, maxTokens, schema, false, c);
-    public Task<JsonElement> Must(JsonArray messages, JsonArray tools, bool deep, int maxTokens, CancellationToken c) => Chat(Chosen, messages, tools, deep, maxTokens, null, true, c);
+    public async Task<JsonElement> Chat(JsonArray messages, JsonArray? tools, bool deep, int maxTokens, JsonNode? schema, CancellationToken c) => await ChatWithFallback(Chosen, messages, tools, deep, maxTokens, schema, false, c);
+    public async Task<JsonElement> Must(JsonArray messages, JsonArray tools, bool deep, int maxTokens, CancellationToken c) => await ChatWithFallback(Chosen, messages, tools, deep, maxTokens, null, true, c);
 
-    async Task<JsonElement> Chat(Provider p, JsonArray messages, JsonArray? tools, bool deep, int maxTokens, JsonNode? schema, bool must, CancellationToken c)
+    async Task<JsonElement> ChatWithFallback(Provider p, JsonArray messages, JsonArray? tools, bool deep, int maxTokens, JsonNode? schema, bool must, CancellationToken c)
     {
-        var model = Model(p); if (model.Length == 0) throw new InvalidOperationException($"No model is chosen for {p.Name}. Open settings, AI.");
+        var primary = Model(p);
+        var candidates = p.Id == "gemini"
+            ? new[] { primary, "gemini-2.5-flash", "gemini-2.5-flash-lite" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : [primary];
+
+        Exception? last = null;
+        for (int idx = 0; idx < candidates.Length; idx++)
+        {
+            try
+            {
+                var d = await ChatModel(p, candidates[idx], messages, tools, deep, maxTokens, schema, must, c, isLast: idx == candidates.Length - 1);
+                LastError = null;
+                return d;
+            }
+            catch (HttpRequestException e) when (idx < candidates.Length - 1 && (e.Message.Contains("(503)") || e.Message.Contains("(500)") || e.Message.Contains("(504)") || e.Message.Contains("(429)") || e.Message.Contains("limit") || e.Message.Contains("doesn't know that model")))
+            {
+                last = e;
+                Log.Info($"{p.Id} {candidates[idx]} busy, falling back to {candidates[idx + 1]}");
+            }
+            catch (TaskCanceledException e) when (!c.IsCancellationRequested && idx < candidates.Length - 1)
+            {
+                last = e;
+                Log.Info($"{p.Id} {candidates[idx]} timed out, falling back to {candidates[idx + 1]}");
+            }
+            catch (Exception e)
+            {
+                LastError = e.Message;
+                throw;
+            }
+        }
+        LastError = last?.Message ?? $"{p.Name} did not answer.";
+        throw last ?? new HttpRequestException(LastError);
+    }
+
+    async Task<JsonElement> ChatModel(Provider p, string model, JsonArray messages, JsonArray? tools, bool deep, int maxTokens, JsonNode? schema, bool must, CancellationToken c, bool isLast)
+    {
+        if (model.Length == 0) throw new InvalidOperationException($"No model is chosen for {p.Name}. Open settings, AI.");
         // Services differ in which options they accept. What one refuses is left out from then on, for that model.
         for (int i = 0; ; i++)
         {
@@ -76,7 +113,8 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
             }
             var why = await r.Content.ReadAsStringAsync(c); var refused = (int)r.StatusCode is 400 or 422 && i < 4 ? new[] { "reasoning_effort", "response_format", "tool_choice", "max_tokens" }.FirstOrDefault(o => body.ContainsKey(o) && (why.Contains(o) || o == "response_format" && why.Contains("schema"))) : null;
             if (refused != null) { lock (_without) _without.Add($"{p.Id}/{model}/{refused}"); continue; }
-            if ((int)r.StatusCode is 429 or >= 500) _rest = DateTime.UtcNow.AddMinutes(2); throw new HttpRequestException(Explain(p, (int)r.StatusCode, why));
+            if (isLast && (int)r.StatusCode is 429 or >= 500) _rest = DateTime.UtcNow.AddSeconds((int)r.StatusCode == 429 ? 90 : 30);
+            throw new HttpRequestException(Explain(p, (int)r.StatusCode, why));
         }
     }
 
@@ -121,7 +159,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
         var p = Provider.Of(id) ?? throw new ArgumentException("Unknown AI service."); if (!Ready(p)) throw new ArgumentException("Add the key and choose a model first."); var w = System.Diagnostics.Stopwatch.StartNew(); using var t = CancellationTokenSource.CreateLinkedTokenSource(c); t.CancelAfter(45000);
         var tools = new JsonArray(new JsonObject { ["type"] = "function", ["function"] = new JsonObject { ["name"] = "ready", ["description"] = "Reports that you can use tools.", ["parameters"] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject { ["word"] = new JsonObject { ["type"] = "string" } }, ["required"] = new JsonArray("word") } } });
         var talk = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = "You are being tested." }, new JsonObject { ["role"] = "user", ["content"] = "Call the tool “ready” with the word “hello”." });
-        try { var d = await Chat(p, talk, tools, false, 300, null, false, t.Token); var msg = d.GetProperty("choices")[0].GetProperty("message"); _rest = default; return new { ms = w.ElapsedMilliseconds, tools = msg.TryGetProperty("tool_calls", out var k) && k.ValueKind == JsonValueKind.Array && k.GetArrayLength() > 0, model = Model(p) }; }
+        try { var d = await ChatModel(p, Model(p), talk, tools, false, 300, null, false, t.Token, isLast: true); var msg = d.GetProperty("choices")[0].GetProperty("message"); _rest = default; LastError = null; return new { ms = w.ElapsedMilliseconds, tools = msg.TryGetProperty("tool_calls", out var k) && k.ValueKind == JsonValueKind.Array && k.GetArrayLength() > 0, model = Model(p) }; }
         catch (OperationCanceledException) when (!c.IsCancellationRequested) { throw new InvalidOperationException($"{p.Name} didn't answer in time."); }
         catch (HttpRequestException e) { throw new InvalidOperationException(e.Message); }
     }

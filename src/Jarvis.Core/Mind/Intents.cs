@@ -157,7 +157,7 @@ public static class Router
         ("correct", @"^(actually|correction|no,? actually|galat,?)[ :,]+(?<fact>.+)$"),
         ("recall", @"^(what do you (know|remember) about|what did (i|we) (say|decide) about|do you remember|tumhe yaad hai)\s*(?<topic>.*?)\??$"),
         ("status", @"^(status|system status|how are you( doing)?|are you (there|online|working)|kaise ho|कैसे हो|sab theek)\??[.!]*$"),
-        ("help", @"^(help|what can you do|commands|(tum )?kya kar sakte ho|(तुम )?क्या कर सकते हो)\??$"),
+        ("help", @"^(help|what can you do|commands|((tum|aap) )?kya( kya)? kar sakte ho|((तुम|आप) )?क्या( क्या)? कर सकते हो)\??$"),
         ("panels", @"^(please )?(?<all>close|hide|clear|dismiss|remove)( all| every)?( of)?( the| my| your)? ?(everything|all|windows|panels|screen)( please)?[.!]*$|^(?<all>sab|saari|सब|सारी) (windows? |विंडो )?(band|hata|बंद|हटा) ?(karo|kar do|o|do|करो|कर दो|ओ|दो)?[.!]*$"),
         ("panels", @"^(please )?(?<last>close|hide|dismiss)( this| that| the| the last)? (window|panel)[.!]*$|^(?<last>ye|yeh|यह|ये) (window |विंडो )?(band|hata|बंद|हटा) ?(karo|kar do|o|do|करो|कर दो|ओ|दो)?[.!]*$"),
         ("panels", @"^(please )?(?<shut>close|hide|dismiss)( the| my)? (?<kind>system|today|knowledge|research|task|answer|prototype controls?|controls)( status| awareness)?( window| panel)?[.!]*$"),
