@@ -305,4 +305,75 @@ public sealed partial class HandsService
         }
         finally { One.Release(); }
     }
+
+    /// <summary>
+    /// Smoothly drags the real mouse cursor from (x1, y1) to (x2, y2) in 0..1000 primary-screen coordinates
+    /// (inspired by <c>walidboulanouar/freefall</c>'s <c>drag</c>, MIT License).
+    /// Useful for drawing shapes/lines in Paint, dragging sliders, resizing panels, or moving files.
+    /// Always releases the button inside <c>finally</c> and yields immediately on real human input.
+    /// </summary>
+    public async Task<Outcome> DragAt(int x1, int y1, int x2, int y2, string button = "left", CancellationToken c = default)
+    {
+        if (x1 is < 0 or > 1000 || y1 is < 0 or > 1000 || x2 is < 0 or > 1000 || y2 is < 0 or > 1000)
+            throw new ArgumentException("Coordinates must be between 0 and 1000.");
+
+        await One.WaitAsync(c);
+        try
+        {
+            int sw = Win.GetSystemMetrics(0), sh = Win.GetSystemMetrics(1);
+            var (sx1, sy1) = ScreenPoint(x1, y1, sw, sh);
+            var (sx2, sy2) = ScreenPoint(x2, y2, sw, sh);
+            var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx1, Y = sy1 }), 2);
+            if (hit == 0) return new(false, "Nothing is at the start point on screen.");
+            Guard(hit);
+            if (!await Desk.Focus(hit, c)) return new(false, "I couldn't bring that window to the front.");
+            if (!await Released(c)) return new(false, StillHeld);
+
+            var (down, up) = button.ToLowerInvariant() switch
+            {
+                "right" => (0x0008u, 0x0010u),
+                "middle" => (0x0020u, 0x0040u),
+                _ => (0x0002u, 0x0004u),
+            };
+            Win.INPUT I(int x, int y, uint f) => new() { Type = 0, M = Win.AbsMouse(x, y, f) };
+
+            pointer?.Move(sx1, sy1);
+            if (!await Glide(sx1, sy1, 220, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+
+            var mark = Takeover.Mark();
+            bool pressed = false;
+            try
+            {
+                pointer?.Press();
+                if (!Win.SendMouse(I(sx1, sy1, 0x0001), I(sx1, sy1, down))) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
+                pressed = true;
+                await Task.Delay(35, c);
+                pointer?.Move(sx2, sy2);
+
+                double dist = Math.Sqrt((double)(sx2 - sx1) * (sx2 - sx1) + (double)(sy2 - sy1) * (sy2 - sy1));
+                int steps = Math.Clamp((int)(dist / 16), 8, 36);
+                for (int i = 1; i <= steps; i++)
+                {
+                    c.ThrowIfCancellationRequested();
+                    if (Takeover.HumanActedSince(mark)) return new(false, "You took over, so I stopped dragging.");
+                    double u = i / (double)steps;
+                    double e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;
+                    int nx = (int)Math.Round(sx1 + (sx2 - sx1) * e);
+                    int ny = (int)Math.Round(sy1 + (sy2 - sy1) * e);
+                    Win.SendMouse(I(nx, ny, 0x0001));
+                    await Task.Delay(10, c);
+                }
+                Win.SendMouse(I(sx2, sy2, 0x0001));
+                await Task.Delay(30, c);
+            }
+            finally
+            {
+                if (pressed) Win.SendMouse(I(sx2, sy2, up));
+                pointer?.Clear();
+                _sight = null;
+            }
+            return new(true, $"Dragged {button} from ({sx1}, {sy1}) to ({sx2}, {sy2}) in {Desk.Name(Desk.Of(hit))}.", true, new { x1 = sx1, y1 = sy1, x2 = sx2, y2 = sy2, button });
+        }
+        finally { One.Release(); }
+    }
 }

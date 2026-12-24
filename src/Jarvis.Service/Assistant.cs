@@ -445,6 +445,15 @@ public sealed class Run
     /// <summary>The window this request is about: the one just opened, or the one last looked at.</summary>
     public nint Window; public DateTime WindowAt;
     public void On(nint h) { Window = h; WindowAt = DateTime.UtcNow; }
+    /// <summary>
+    /// Look-before-click state inspired by <c>walidboulanouar/freefall</c> (MIT License).
+    /// Prevents blind <c>click_at</c>/<c>drag_at</c> guesses when the model has not inspected a fresh labeled grid/zoom frame.
+    /// </summary>
+    public DateTime VisionAt; public nint VisionWindow; public int BlindMisses;
+    public void MarkVision(nint h) { VisionAt = DateTime.UtcNow; VisionWindow = h; BlindMisses = 0; }
+    public bool HasFreshVision(nint currentWin, int maxAgeSeconds = 25) =>
+        VisionAt != default && VisionWindow == currentWin && DateTime.UtcNow - VisionAt < TimeSpan.FromSeconds(maxAgeSeconds);
+    public void ResetVision() { VisionAt = default; VisionWindow = 0; BlindMisses = 0; }
     /// <summary>Something other than the window in front was read, such as a page or a mail, so nothing may be pressed on the strength of it.</summary>
     public bool Foreign; public int Presses;
     public bool Tainted, Private; public int Verified, Failed; public string? Why; readonly HashSet<string> _given = new(StringComparer.OrdinalIgnoreCase);

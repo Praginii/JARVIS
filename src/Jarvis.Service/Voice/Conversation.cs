@@ -192,10 +192,10 @@ public sealed class Conversation : IVoice, IDisposable
         CancellationTokenSource? c; (int Tab, int Card)? at; lock (_tours) { c = _tour; at = _telling; _telling = null; } if (c != null && at is { } p) _ = Task.Delay(TimeSpan.FromSeconds(Math.Max(0, ahead - .25)), c.Token).ContinueWith(t => { if (!t.IsCanceled) k.Explainer.Point(p.Tab, p.Card); }, TaskScheduler.Default);
     }
 
-    public Task PushFrame(byte[] jpeg)
+    public Task PushFrame(byte[] jpeg, int holdMs = 3500)
     {
-        // Hold plain 1 fps vision frames for 3s so Gemini clearly reads the labeled coordinate grid before click_at.
-        Interlocked.Exchange(ref _gridHoldUntil, Environment.TickCount64 + 3000);
+        // Hold plain 1 fps vision frames so Gemini clearly reads the labeled coordinate grid or zoom crop before clicking.
+        Interlocked.Exchange(ref _gridHoldUntil, Environment.TickCount64 + Math.Clamp(holdMs, 1000, 8000));
         return _live is { Open: true } l ? l.SendFrame(jpeg) : Task.CompletedTask;
     }
 
@@ -291,7 +291,7 @@ public sealed class Conversation : IVoice, IDisposable
 
     // ------------------------------------------------------------ Gemini Live
 
-    static readonly HashSet<string> LiveExcluded = ["bg_action", "browser_cdp", "ai_cli_status", "macro_save", "macro_run", "macro_list", "macro_forget", "automation_list", "automation_set", "clipboard_read", "clipboard_write", "fast_paste", "pc_batch", "mouse_action"];
+    static readonly HashSet<string> LiveExcluded = ["bg_action", "browser_cdp", "ai_cli_status", "app_note_list", "app_note_set", "macro_save", "macro_run", "macro_list", "macro_forget", "automation_list", "automation_set", "clipboard_read", "clipboard_write", "fast_paste", "pc_batch", "mouse_action"];
 
     async Task Live()
     {
@@ -368,9 +368,9 @@ public sealed class Conversation : IVoice, IDisposable
             IMPORTANT — Act FIRST, speak AFTER: NEVER say "I am opening it", "done", or "मैंने कर दिया है" BEFORE calling the tool. Call the tool silently first, wait for its result, then report what actually happened in a few words.
             Cursor targeting rules:
             1) For ANY named button, link, tab, menu, or toolbar icon (Chrome, File Explorer, Paint ribbon, etc.): ALWAYS call screen_look then press(number).
-            2) For unlabelled spots (canvas, slider, exact pixel location): FIRST call vision_grid so you get a labeled 0..1000 coordinate grid, read the exact edge numbers, THEN call click_at(x, y). Never guess coordinates blindly when vision_grid is available.
+            2) For unlabelled spots (canvas, slider, exact pixel location): FIRST call vision_grid (or vision_zoom(x1,y1,x2,y2) for tiny icons, Paint color swatches, or close-up precision), read the exact yellow full-screen 0..1000 edge numbers, THEN call click_at(x, y) or drag_at(x1,y1,x2,y2). Blind click_at/drag_at without a fresh grid/zoom frame is blocked in code.
             3) For YouTube and video players: ALWAYS use hotkey instead of clicking the thin progress bar: k = play/pause, j = -10s, l = +10s, left/right = -5s/+5s, 0..9 = jump to 0%..90% (so 5 = 50%), m = mute, f = fullscreen.
-            4) To open a website, prefer page_open directly instead of typing in Chrome's address bar. Never say you can't see the screen or move the cursor. If asked to draw complex freehand art, say plainly that you can click exact points and shapes but cannot drag freehand strokes yet.
+            4) To open a website, prefer page_open directly instead of typing in Chrome's address bar. You CAN draw straight lines, rectangles, and shapes in Paint using drag_at(x1,y1,x2,y2) after selecting the shape/brush via screen_look + press.{AppNotes.PromptBlock(k.Settings, Jarvis.Hands.Desk.Working()?.App)}
             Their order is enough. Never ask "shall I?" or ask for permission before opening, closing, clicking, playing, typing or switching something they told you to: do it, then say so in a few words. If a tool itself says approval is needed, and only then, ask once. To close an app use window with close.
             For files, search yourself with file_find using the words they gave, then open the best match. Never ask for an exact file name.
             When they want something explained or shown visually, or ask for information about a topic "in visual style", call explain: it opens your own window with pictures and tabs, and you talk them through it. Use guide for "next tab", a tab by name, "continue" or "stop" while it is open.

@@ -129,80 +129,46 @@ public static class Ocr
         return (buf, hash);
     }
 
-    /// <summary>
-    /// Captures the primary screen with a crisp labeled 10x10 normalized (0..1000) coordinate grid drawn in memory.
-    /// Major lines sit at 100..900 with readable digit labels on all four edges; faint ticks mark 50-unit halves.
-    /// Improves coordinate precision for <c>click_at(x, y)</c> on canvas/PDF/Paint/unlabelled apps.
-    /// </summary>
-    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default)
+    /// <summary>Tiny 3x5 bitmap font glyphs for digits '0'..'9'.</summary>
+    static readonly string[] GridGlyphs = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"];
+
+    static void DrawGridLabel(byte[] data, int w, int h, int cx, int cy, string text, int scale = 2)
     {
-        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
-        if (w < 64 || h < 64) return null;
-        var px = await Task.Run(() =>
+        void SetPx(int x, int y, byte b, byte g, byte r)
         {
-            var data = Grab(0, 0, w, h);
-            void SetPx(int x, int y, byte b, byte g, byte r)
+            if ((uint)x >= (uint)w || (uint)y >= (uint)h) return;
+            int i = (y * w + x) * 4;
+            data[i] = b; data[i + 1] = g; data[i + 2] = r; data[i + 3] = 255;
+        }
+        int tw_ = text.Length * 4 * scale - scale, th_ = 5 * scale;
+        int ox = Math.Clamp(cx - tw_ / 2, 2, Math.Max(2, w - tw_ - 4));
+        int oy = Math.Clamp(cy - th_ / 2, 2, Math.Max(2, h - th_ - 4));
+        for (int yy = oy - 2; yy < oy + th_ + 2; yy++)
+            for (int xx = ox - 3; xx < ox + tw_ + 3; xx++)
+                SetPx(xx, yy, 24, 18, 12);
+        for (int k = 0; k < text.Length; k++)
+        {
+            var ch = text[k];
+            if (ch == ',')
             {
-                if ((uint)x >= (uint)w || (uint)y >= (uint)h) return;
-                int i = (y * w + x) * 4;
-                data[i] = b; data[i + 1] = g; data[i + 2] = r; data[i + 3] = 255;
+                for (int sy = 0; sy < scale; sy++)
+                    for (int sx = 0; sx < scale; sx++)
+                        SetPx(ox + (k * 4 + 1) * scale + sx, oy + 4 * scale + sy, 255, 245, 110);
+                continue;
             }
-            void Blend(int idx, bool major)
-            {
-                if (major) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
-                else { data[idx] = (byte)((data[idx] * 3 + 220) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 200) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3) / 4); }
-            }
-            // Tiny 3x5 bitmap font for '0'..'9' so grid numbers are razor-sharp with zero extra dependencies.
-            string[] glyphs = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"];
-            void Label(int cx, int cy, string text, int scale = 2)
-            {
-                int tw_ = text.Length * 4 * scale - scale, th_ = 5 * scale;
-                int ox = Math.Clamp(cx - tw_ / 2, 2, w - tw_ - 4);
-                int oy = Math.Clamp(cy - th_ / 2, 2, h - th_ - 4);
-                for (int yy = oy - 2; yy < oy + th_ + 2; yy++)
-                    for (int xx = ox - 3; xx < ox + tw_ + 3; xx++)
-                        SetPx(xx, yy, 24, 18, 12);
-                for (int k = 0; k < text.Length; k++)
-                {
-                    var ch = text[k];
-                    if (ch == ',')
-                    {
+            if (ch is < '0' or > '9') continue;
+            var g = GridGlyphs[ch - '0'];
+            for (int row = 0; row < 5; row++)
+                for (int col = 0; col < 3; col++)
+                    if (g[row * 3 + col] == '1')
                         for (int sy = 0; sy < scale; sy++)
                             for (int sx = 0; sx < scale; sx++)
-                                SetPx(ox + (k * 4 + 1) * scale + sx, oy + 4 * scale + sy, 255, 245, 110);
-                        continue;
-                    }
-                    if (ch is < '0' or > '9') continue;
-                    var g = glyphs[ch - '0'];
-                    for (int row = 0; row < 5; row++)
-                        for (int col = 0; col < 3; col++)
-                            if (g[row * 3 + col] == '1')
-                                for (int sy = 0; sy < scale; sy++)
-                                    for (int sx = 0; sx < scale; sx++)
-                                        SetPx(ox + (k * 4 + col) * scale + sx, oy + row * scale + sy, 255, 245, 110);
-                }
-            }
-            for (int g = 1; g <= 19; g++)
-            {
-                bool major = (g % 2) == 0;
-                int gx = (int)Math.Round(w * g / 20.0);
-                int gy = (int)Math.Round(h * g / 20.0);
-                int step = major ? 2 : 6;
-                if (gx > 0 && gx < w) for (int y = 0; y < h; y += step) Blend((y * w + gx) * 4, major);
-                if (gy > 0 && gy < h) for (int x = 0; x < w; x += step) Blend((gy * w + x) * 4, major);
-                if (major)
-                {
-                    var lbl = (g * 50).ToString();
-                    Label(gx, 14, lbl);
-                    Label(gx, h - 14, lbl);
-                    Label(24, gy, lbl);
-                    Label(w - 24, gy, lbl);
-                    Label(gx, gy, $"{lbl},{lbl}", 1);
-                }
-            }
-            return data;
-        }, c);
+                                SetPx(ox + (k * 4 + col) * scale + sx, oy + row * scale + sy, 255, 245, 110);
+        }
+    }
 
+    static async Task<byte[]> EncodeJpeg(byte[] px, int w, int h, int maxWidth, double quality, CancellationToken c)
+    {
         uint tw = (uint)Math.Min(w, maxWidth), th = (uint)Math.Max(1, Math.Round(h * (tw / (double)w)));
         using var bmp = SoftwareBitmap.CreateCopyFromBuffer(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(px), BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Ignore);
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
@@ -218,6 +184,99 @@ public static class Ocr
         await reader.LoadAsync((uint)buf.Length).AsTask(c);
         reader.ReadBytes(buf);
         return buf;
+    }
+
+    /// <summary>
+    /// Captures the primary screen with a crisp labeled 10x10 normalized (0..1000) coordinate grid drawn in memory.
+    /// Major lines sit at 100..900 with readable digit labels on all four edges; faint ticks mark 50-unit halves.
+    /// </summary>
+    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        if (w < 64 || h < 64) return null;
+        var px = await Task.Run(() =>
+        {
+            var data = Grab(0, 0, w, h);
+            void Blend(int idx, bool major)
+            {
+                if (major) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
+                else { data[idx] = (byte)((data[idx] * 3 + 220) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 200) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3) / 4); }
+            }
+            for (int g = 1; g <= 19; g++)
+            {
+                bool major = (g % 2) == 0;
+                int gx = (int)Math.Round(w * g / 20.0);
+                int gy = (int)Math.Round(h * g / 20.0);
+                int step = major ? 2 : 6;
+                if (gx > 0 && gx < w) for (int y = 0; y < h; y += step) Blend((y * w + gx) * 4, major);
+                if (gy > 0 && gy < h) for (int x = 0; x < w; x += step) Blend((gy * w + x) * 4, major);
+                if (major)
+                {
+                    var lbl = (g * 50).ToString();
+                    DrawGridLabel(data, w, h, gx, 14, lbl);
+                    DrawGridLabel(data, w, h, gx, h - 14, lbl);
+                    DrawGridLabel(data, w, h, 24, gy, lbl);
+                    DrawGridLabel(data, w, h, w - 24, gy, lbl);
+                    DrawGridLabel(data, w, h, gx, gy, $"{lbl},{lbl}", 1);
+                }
+            }
+            return data;
+        }, c);
+        return await EncodeJpeg(px, w, h, maxWidth, quality, c);
+    }
+
+    /// <summary>
+    /// Zoomed-in close-up inspired by <c>walidboulanouar/freefall</c>'s <c>inspect X Y W H</c> (MIT License).
+    /// Crops a normalized (0..1000) region from the FULL native resolution screen and draws FULL-SCREEN
+    /// coordinate labels along its edges so small buttons/color swatches can be clicked within ~2-3 px.
+    /// </summary>
+    public static async Task<byte[]?> CaptureZoomJpeg(int nx1, int ny1, int nx2, int ny2, int maxWidth = 1280, double quality = 0.82, CancellationToken c = default)
+    {
+        int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
+        if (sw < 64 || sh < 64) return null;
+        int x1 = Math.Clamp(Math.Min(nx1, nx2), 0, 960), x2 = Math.Clamp(Math.Max(nx1, nx2), x1 + 40, 1000);
+        int y1 = Math.Clamp(Math.Min(ny1, ny2), 0, 960), y2 = Math.Clamp(Math.Max(ny1, ny2), y1 + 40, 1000);
+        int px1 = (int)Math.Round(x1 / 1000.0 * sw), px2 = (int)Math.Round(x2 / 1000.0 * sw);
+        int py1 = (int)Math.Round(y1 / 1000.0 * sh), py2 = (int)Math.Round(y2 / 1000.0 * sh);
+        int cw = Math.Max(32, px2 - px1), ch = Math.Max(32, py2 - py1);
+        // Upscale tiny crops to at least ~960 px wide with crisp nearest-neighbor scaling so edges/icons stay sharp.
+        int scale = Math.Clamp(960 / Math.Max(1, cw), 1, 4);
+        int ow = cw * scale, oh = ch * scale;
+        var outPx = await Task.Run(() =>
+        {
+            var raw = Grab(px1, py1, cw, ch);
+            var data = scale == 1 ? raw : new byte[ow * oh * 4];
+            if (scale > 1)
+                for (int y = 0; y < oh; y++)
+                {
+                    int sy_ = (y / scale) * cw;
+                    int dy_ = y * ow;
+                    for (int x = 0; x < ow; x++)
+                    {
+                        int si = (sy_ + (x / scale)) * 4;
+                        int di = (dy_ + x) * 4;
+                        data[di] = raw[si]; data[di + 1] = raw[si + 1]; data[di + 2] = raw[si + 2]; data[di + 3] = 255;
+                    }
+                }
+            void Blend(int idx) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
+            // Draw 5x5 evenly spaced guide lines labeled with the TRUE full-screen 0..1000 coordinates.
+            for (int g = 1; g <= 4; g++)
+            {
+                int gx = (int)Math.Round(ow * g / 5.0);
+                int gy = (int)Math.Round(oh * g / 5.0);
+                int fullX = (int)Math.Round(x1 + (x2 - x1) * g / 5.0);
+                int fullY = (int)Math.Round(y1 + (y2 - y1) * g / 5.0);
+                if (gx > 0 && gx < ow) for (int y = 0; y < oh; y += 2) Blend((y * ow + gx) * 4);
+                if (gy > 0 && gy < oh) for (int x = 0; x < ow; x += 2) Blend((gy * ow + x) * 4);
+                int lblScale = ow >= 700 ? 2 : 1;
+                DrawGridLabel(data, ow, oh, gx, 14, fullX.ToString(), lblScale);
+                DrawGridLabel(data, ow, oh, gx, oh - 14, fullX.ToString(), lblScale);
+                DrawGridLabel(data, ow, oh, 24, gy, fullY.ToString(), lblScale);
+                DrawGridLabel(data, ow, oh, ow - 24, gy, fullY.ToString(), lblScale);
+            }
+            return data;
+        }, c);
+        return await EncodeJpeg(outPx, ow, oh, maxWidth, quality, c);
     }
 
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);

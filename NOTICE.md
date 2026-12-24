@@ -14,3 +14,8 @@ It is not connected with, sponsored or approved by Marvel, Masashi Kishimoto, Sh
 **An original alternative is built in.** Settings, Behaviour, "The eye when I think deeply", Original shows a golden twelve-line pattern covered by the MIT licence, and JARVIS then calls it deep focus.
 
 No footage, music, voice or sound from any anime, film or game is included.
+
+**Additional MIT-licensed inspirations incorporated:**
+- `walidboulanouar/freefall` (MIT): zoomed region inspect (`vision_zoom`), look-before-click gating, mouse `drag_at`, sanitized per-app notes (`AppNotes`), and Hinglish risk words (`mitao`, `bhugtan`, `jama kar`).
+- `colonelpanic8/freefall` (MIT): pass-through `LLKHF_INJECTED` / `LLMHF_INJECTED` takeover detector (`Takeover.cs`).
+- `Anil-matcha/open-skydive` (MIT): background action helpers (`Background.cs`).

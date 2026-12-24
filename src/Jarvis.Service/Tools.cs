@@ -16,12 +16,12 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "click_at" => "Moving cursor and clicking", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
-    public static bool Acts(string tool) => tool is "press" or "click_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "macro_run" or "window";
+    public static bool Acts(string tool) => tool is "press" or "click_at" or "drag_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "macro_run" or "window";
 
     /// <summary>What another assistant on this PC may use, once the owner turned that on. No input, no pages, no mail.</summary>
     static readonly HashSet<string> ForAgents = ["plan_read", "task_add", "task_set", "memory_search", "memory_save", "chat_search", "chat_read", "calendar_read"];
@@ -167,12 +167,31 @@ public static class Tools
                 var top = (int)Math.Clamp(e.Num("top") ?? 8, 1, 20);
                 return Task.FromResult(Json.Write(Sys.Snapshot(top)));
             }),
-            new("vision_grid", "Capture the live screen with a labeled 10x10 normalized (0..1000) coordinate grid overlay (numbers 100..900 on every edge, faint ticks every 50) and hold it in the voice vision stream for 3 seconds. Call this BEFORE click_at(x, y) for pixel-exact clicks on Paint, canvas, PDF, sliders, or unlabelled buttons.", Obj(new { }), async (_, c) =>
+            new("vision_grid", "Capture the live screen with a labeled 10x10 normalized (0..1000) coordinate grid overlay (numbers 100..900 on every edge, faint ticks every 50) and hold it in the voice vision stream for 3.5 seconds. Call this BEFORE click_at(x, y) or drag_at(x1,y1,x2,y2).", Obj(new { }), async (_, c) =>
             {
                 var jpg = await Ocr.CaptureGridJpeg(1280, 0.78, c);
                 if (jpg == null) return "Could not capture the screen right now.";
-                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg);
-                return $"Labeled grid frame ready ({jpg.Length / 1024} KB). Major lines are labeled 100..900 on every edge; faint sub-lines mark every 50 units (0,0 = top-left, 1000,1000 = bottom-right). Read the exact coordinates from the grid and call click_at(x, y).";
+                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 3500);
+                var win = Desk.Working();
+                run.MarkVision(win?.Handle ?? 0);
+                return $"Labeled grid frame ready ({jpg.Length / 1024} KB) for “{win?.Title ?? "screen"}”. Major lines are labeled 100..900 on every edge; faint sub-lines mark every 50 units (0,0 = top-left, 1000,1000 = bottom-right). Read the exact coordinates — or call vision_zoom for tiny buttons/colors — then call click_at or drag_at.";
+            }),
+            new("vision_zoom", "Zoom into a rectangular region of the FULL native-resolution screen (0..1000 coords) with TRUE full-screen coordinate labels on all four edges, and hold it in the voice vision stream for 4.5 seconds. Use this for tiny buttons, MS Paint color swatches, icons, or exact corners before click_at or drag_at.", Obj(new { x1 = new { type = "integer", description = "left 0..1000" }, y1 = new { type = "integer", description = "top 0..1000" }, x2 = new { type = "integer", description = "right 0..1000" }, y2 = new { type = "integer", description = "bottom 0..1000" } }, "x1", "y1", "x2", "y2"), async (e, c) =>
+            {
+                int x1 = (int)(e.Num("x1") ?? 0), y1 = (int)(e.Num("y1") ?? 0), x2 = (int)(e.Num("x2") ?? 500), y2 = (int)(e.Num("y2") ?? 500);
+                var jpg = await Ocr.CaptureZoomJpeg(x1, y1, x2, y2, 1280, 0.82, c);
+                if (jpg == null) return "Could not zoom into that region right now.";
+                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 4500);
+                var win = Desk.Working();
+                run.MarkVision(win?.Handle ?? 0);
+                return $"Zoomed close-up ready ({jpg.Length / 1024} KB) covering x={Math.Min(x1, x2)}..{Math.Max(x1, x2)}, y={Math.Min(y1, y2)}..{Math.Max(y1, y2)}. The yellow numbers on every edge are TRUE full-screen 0..1000 coordinates. Read them carefully and call click_at(x, y) or drag_at.";
+            }),
+            new("app_note_list", "List per-app notes (Freefall-style instructions injected only when that app is active).", Obj(new { }), (_, _) =>
+                Task.FromResult(Json.Write(AppNotes.List(k.Settings)))),
+            new("app_note_set", "Save a concise one-line instruction for one specific app (e.g. 'mspaint', 'chrome', 'mail').", Obj(new { app = S("app name or exe"), note = S("short single-line guidance") }, "app", "note"), (e, _) =>
+            {
+                AppNotes.Set(k.Settings, Need(e, "app"), Need(e, "note"));
+                return Task.FromResult("Saved per-app note.");
             }),
             new("macro_save", "Save a reusable fast desktop macro (up to 12 pc_batch steps) so it can be re-run in <1s with zero extra planning.", Obj(new { name = S("short macro name"), steps = new { type = "array", items = new { type = "object", properties = new { op = S("open|focus|hotkey|type|paste|scroll|wait|minimize|maximize|left|right|restore"), target = S("app, shortcut, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "name", "steps"), (e, _) =>
             {
@@ -246,15 +265,47 @@ public static class Tools
                 var safeKey = !run.Foreign && Onscreen.Wanted(run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
-            new("click_at", "Move the real mouse cursor and click at normalized 0..1000 coordinates of the primary screen (0,0 = top-left, 1000,1000 = bottom-right). Use this when a button/link is visible in the live screen stream but not in screen_look. Prefer screen_look + press first for labelled controls, and use click_at as fallback.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
+            new("click_at", "Move the real mouse cursor and click at normalized 0..1000 coordinates of the primary screen (0,0 = top-left, 1000,1000 = bottom-right). Blind clicking is BLOCKED in code: you must have inspected a fresh vision_grid or vision_zoom frame for the active window first. Prefer screen_look + press for labelled controls (0 px error).", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
             {
                 var x = (int)(e.Num("x") ?? -1); var y = (int)(e.Num("y") ?? -1);
+                var activeWin = Desk.Working();
+                var activeHandle = activeWin?.Handle ?? 0;
+                if (!run.HasFreshVision(activeHandle))
+                {
+                    var jpg = await Ocr.CaptureGridJpeg(1280, 0.78, c);
+                    if (jpg != null && k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 4000);
+                    run.MarkVision(activeHandle);
+                    return $"NOT DONE. BLOCKED blind click — no fresh grid/zoom frame was inspected for “{activeWin?.Title ?? "screen"}”. I just captured and held a crisp labeled 0..1000 grid frame on screen. Read the exact edge numbers (or call vision_zoom for tiny icons/colors, or screen_look + press for named buttons with 0 px error), then call click_at(x, y) again.";
+                }
                 var btn = e.Str("button") ?? "left";
                 var cnt = btn == "double" ? 2 : 1;
                 var kind = btn == "double" ? "left" : btn;
                 run.Presses++;
                 var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
-                return await Act("input.act", new { x, y, button = btn }, $"Click ({x},{y}) on screen", t => k.Hands.ClickAt(x, y, kind, cnt, t), c, named: okWord);
+                var res = await Act("input.act", new { x, y, button = btn }, $"Click ({x},{y}) on screen", t => k.Hands.ClickAt(x, y, kind, cnt, t), c, named: okWord);
+                if (res.Contains("can't see that anything changed", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (++run.BlindMisses >= 2) { run.ResetVision(); res += " (Two clicks showed no change — inspect with screen_look or vision_zoom before clicking again.)"; }
+                }
+                else run.BlindMisses = 0;
+                return res;
+            }),
+            new("drag_at", "Smoothly drag the real mouse cursor from (x1, y1) to (x2, y2) in 0..1000 primary-screen coordinates. Use this to draw rectangles/lines/shapes in Paint, move sliders, or drag items. Blind dragging is BLOCKED: call vision_grid or vision_zoom first.", Obj(new { x1 = new { type = "integer", description = "start x 0..1000" }, y1 = new { type = "integer", description = "start y 0..1000" }, x2 = new { type = "integer", description = "end x 0..1000" }, y2 = new { type = "integer", description = "end y 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "middle" } } }, "x1", "y1", "x2", "y2"), async (e, c) =>
+            {
+                int x1 = (int)(e.Num("x1") ?? -1), y1 = (int)(e.Num("y1") ?? -1), x2 = (int)(e.Num("x2") ?? -1), y2 = (int)(e.Num("y2") ?? -1);
+                var activeWin = Desk.Working();
+                var activeHandle = activeWin?.Handle ?? 0;
+                if (!run.HasFreshVision(activeHandle))
+                {
+                    var jpg = await Ocr.CaptureGridJpeg(1280, 0.78, c);
+                    if (jpg != null && k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 4000);
+                    run.MarkVision(activeHandle);
+                    return $"NOT DONE. BLOCKED blind drag — I just captured and held a crisp labeled 0..1000 grid frame for “{activeWin?.Title ?? "screen"}”. Read the start and end coordinates on the grid, then call drag_at again.";
+                }
+                var btn = e.Str("button") ?? "left";
+                run.Presses++;
+                var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
+                return await Act("input.act", new { x1, y1, x2, y2, button = btn }, $"Drag ({x1},{y1}) to ({x2},{y2})", t => k.Hands.DragAt(x1, y1, x2, y2, btn, t), c, named: okWord);
             }),
             new("mouse_action", "Perform right_click, double_click, middle_click or hover on a numbered element from the latest screen_look (useful for context menus, opening files/folders, hover tooltips).", Obj(new { number = new { type = "integer", description = "from latest screen_look" }, action = new { type = "string", @enum = new[] { "right_click", "double_click", "middle_click", "hover" } } }, "number", "action"), async (e, c) =>
             {
