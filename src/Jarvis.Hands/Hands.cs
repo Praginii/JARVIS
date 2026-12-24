@@ -177,7 +177,12 @@ public sealed partial class HandsService(IPointer? pointer = null)
             var mark = Takeover.Mark(); var moved = false;
             bool TookOver() => Takeover.HumanActedSince(mark) || Win.Held();
             // What an earlier search left behind would spoil this one.
-            if (search && !string.IsNullOrWhiteSpace(was)) { Win.SendInput(4, [Vk(0x11, false), Vk(0x41, false), Vk(0x41, true), Vk(0x11, true)], Marshal.SizeOf<Win.INPUT>()); await Task.Delay(60, c); }
+            if (search && !string.IsNullOrWhiteSpace(was))
+            {
+                if (Win.SendInput(4, [Vk(0x11, false), Vk(0x41, false), Vk(0x41, true), Vk(0x11, true)], Marshal.SizeOf<Win.INPUT>()) != 4)
+                    return new(false, "Windows blocked the select-all shortcut.");
+                await Task.Delay(60, c);
+            }
             foreach (var part in Strokes(text))
             {
                 c.ThrowIfCancellationRequested();
@@ -198,13 +203,36 @@ public sealed partial class HandsService(IPointer? pointer = null)
     /// <summary>Presses a key combination such as ctrl+s. Combinations that answer JARVIS's own questions are refused.</summary>
     public async Task<Outcome> Keys(string combo, nint window = 0, CancellationToken c = default)
     {
-        combo = Shortcut(combo); var names = combo.Split('+'); var h = window != 0 ? window : Win.GetForegroundWindow(); Guard(h);
+        combo = Shortcut(combo); var names = combo.Split('+');
         if (names.Contains("ctrl") && names.Contains("alt") || names.Contains("win")) return new(false, "I don't press system or approval shortcuts.");
-        var vk = names.Select(n => n switch { "ctrl" => 0x11, "shift" => 0x10, "alt" => 0x12, "enter" => 0x0D, "tab" => 9, "esc" => 0x1B, "space" => 0x20, "backspace" => 8, "delete" => 0x2E, "insert" => 0x2D, "home" => 0x24, "end" => 0x23, "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27, "pageup" => 0x21, "plus" => 0xBB, "minus" => 0xBD, "period" => 0xBE, "comma" => 0xBC, "slash" => 0xBF, "pagedown" => 0x22, "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B, [>= 'a' and <= 'z' or >= '0' and <= '9'] => char.ToUpperInvariant(n[0]), ['f', >= '1' and <= '9'] => 0x6F + (n[1] - '0'), _ => throw new ArgumentException($"I don't know the key “{n}”.") }).Select(v => (ushort)v).ToArray();
-        if (window != 0 && !await Desk.Focus(h, c)) return new(false, "I couldn't bring that window to the front.");
-        if (!await Released(c)) return new(false, StillHeld);
-        var before = Snapshot(h); var seq = vk.Select(v => Vk(v, false)).Concat(vk.Reverse().Select(v => Vk(v, true))).ToArray(); Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()); await Task.Delay(250, c);
-        return new(true, $"Pressed {combo}.", Snapshot(Win.GetForegroundWindow()) != before, new { combo });
+        var vk = names.Select(n => n switch
+        {
+            "ctrl" => 0x11, "shift" => 0x10, "alt" => 0x12,
+            "enter" => 0x0D, "tab" => 9, "esc" => 0x1B, "space" => 0x20, "backspace" => 8, "delete" => 0x2E, "insert" => 0x2D,
+            "home" => 0x24, "end" => 0x23, "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27, "pageup" => 0x21, "pagedown" => 0x22,
+            "plus" or "equals" => 0xBB, "minus" => 0xBD, "period" => 0xBE, "comma" => 0xBC, "slash" => 0xBF,
+            "semicolon" => 0xBA, "backtick" or "tilde" => 0xC0, "lbracket" => 0xDB, "backslash" => 0xDC, "rbracket" => 0xDD, "quote" => 0xDE,
+            "capslock" => 0x14, "printscreen" or "prtsc" => 0x2C,
+            "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B,
+            [>= 'a' and <= 'z' or >= '0' and <= '9'] => char.ToUpperInvariant(n[0]),
+            ['f', >= '1' and <= '9'] => 0x6F + (n[1] - '0'),
+            _ => throw new ArgumentException($"I don't know the key “{n}”."),
+        }).Select(v => (ushort)v).ToArray();
+
+        await One.WaitAsync(c);
+        try
+        {
+            var h = window != 0 ? window : Win.GetForegroundWindow(); Guard(h);
+            if (window != 0 && !await Desk.Focus(h, c)) return new(false, "I couldn't bring that window to the front.");
+            if (!await Released(c)) return new(false, StillHeld);
+            var before = Snapshot(h);
+            var seq = vk.Select(v => Vk(v, false)).Concat(vk.Reverse().Select(v => Vk(v, true))).ToArray();
+            if (Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()) != seq.Length)
+                return new(false, "Windows blocked the keystrokes (the target window may be running as administrator).");
+            await Task.Delay(250, c);
+            return new(true, $"Pressed {combo}.", Snapshot(Win.GetForegroundWindow()) != before, new { combo });
+        }
+        finally { One.Release(); }
     }
 
     /// <summary>One spelling for each shortcut, so a safety check can't be passed by saying "control" for "ctrl".</summary>
