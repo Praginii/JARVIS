@@ -252,4 +252,46 @@ public sealed partial class HandsService
         }
         finally { One.Release(); }
     }
+
+    /// <summary>Moves the real cursor and clicks at normalized 0..1000 screen coordinates (from live screen vision).</summary>
+    public async Task<Outcome> ClickAt(int normX, int normY, string button = "left", int count = 1, CancellationToken c = default)
+    {
+        if (normX is < 0 or > 1000 || normY is < 0 or > 1000)
+            throw new ArgumentException("Coordinates must be between 0 and 1000.");
+
+        await One.WaitAsync(c);
+        try
+        {
+            int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
+            int sx = vx + (int)Math.Round(normX / 1000.0 * Math.Max(1, vw - 1));
+            int sy = vy + (int)Math.Round(normY / 1000.0 * Math.Max(1, vh - 1));
+            var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx, Y = sy }), 2);
+            if (hit == 0) return new(false, "Nothing is at that point on screen.");
+            Guard(hit);
+            if (!await Desk.Focus(hit, c)) return new(false, "I couldn't bring that window to the front.");
+
+            var input = Win.LastInput();
+            if (pointer != null) { await Task.Delay(Math.Min(pointer.Move(sx, sy), 260) + 30, c); }
+            if (Win.LastInput() != input) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+
+            var m = new Win.MOUSEINPUT { X = (int)(((sx - vx) * 65536L + vw / 2) / vw), Y = (int)(((sy - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
+            Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };
+            var (down, up) = button.ToLowerInvariant() switch
+            {
+                "right" or "right_click" => (0x0008u, 0x0010u),
+                "middle" or "middle_click" => (0x0020u, 0x0040u),
+                _ => (0x0002u, 0x0004u),
+            };
+            Win.INPUT[] seq = count >= 2
+                ? [I(0xC001), I(down), I(up), I(down), I(up)]
+                : [I(0xC001), I(down), I(up)];
+            Win.SetCursorPos(sx, sy);
+            Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>());
+            await Task.Delay(80, c);
+            pointer?.Clear();
+            _sight = null;
+            return new(true, $"Clicked {button} at ({sx}, {sy}) in {Desk.Name(Desk.Of(hit))}.", true, new { x = sx, y = sy, normX, normY, button, count });
+        }
+        finally { One.Release(); }
+    }
 }

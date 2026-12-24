@@ -53,6 +53,21 @@ public sealed class Phase1Tests : IDisposable
     }
 
     [Fact]
+    public async Task Click_at_is_registered_classified_and_blocked_by_emergency_stop()
+    {
+        var run = new Run();
+        var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+
+        Assert.Contains("click_at", tools.Keys);
+        Assert.True(Tools.Acts("click_at"));
+        Assert.Equal("Moving cursor and clicking", Tools.Doing("click_at"));
+
+        k.Guardian.EmergencyStop("test");
+        var outText = await tools["click_at"].Run(Json.Element(new { x = 500, y = 500 }), default);
+        Assert.Contains("NOT DONE", outText);
+    }
+
+    [Fact]
     public async Task Live_screen_jpeg_capture_skips_unchanged_hash_or_returns_valid_jpeg()
     {
         var cap = await Ocr.CaptureJpeg(0, 640, 0.5);

@@ -16,12 +16,12 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "click_at" => "Moving cursor and clicking", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
-    public static bool Acts(string tool) => tool is "press" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "window";
+    public static bool Acts(string tool) => tool is "press" or "click_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "window";
 
     /// <summary>What another assistant on this PC may use, once the owner turned that on. No input, no pages, no mail.</summary>
     static readonly HashSet<string> ForAgents = ["plan_read", "task_add", "task_set", "memory_search", "memory_save", "chat_search", "chat_read", "calendar_read"];
@@ -173,6 +173,16 @@ public static class Tools
                 var combo = Need(e, "keys").Trim().ToLowerInvariant(); var app = f == null ? "" : Desk.Name(f);
                 var safeKey = !run.Foreign && Onscreen.Wanted(run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
+            }),
+            new("click_at", "Move the real mouse cursor and click at normalized 0..1000 screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). Use this when a button/link is visible in the live screen stream but not in screen_look. Prefer screen_look + press first for labelled controls, and use click_at as fallback.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
+            {
+                var x = (int)(e.Num("x") ?? -1); var y = (int)(e.Num("y") ?? -1);
+                var btn = e.Str("button") ?? "left";
+                var cnt = btn == "double" ? 2 : 1;
+                var kind = btn == "double" ? "left" : btn;
+                run.Presses++;
+                var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
+                return await Act("input.act", new { x, y, button = btn }, $"Click ({x},{y}) on screen", t => k.Hands.ClickAt(x, y, kind, cnt, t), c, named: okWord);
             }),
             new("mouse_action", "Perform right_click, double_click, middle_click or hover on a numbered element from the latest screen_look (useful for context menus, opening files/folders, hover tooltips).", Obj(new { number = new { type = "integer", description = "from latest screen_look" }, action = new { type = "string", @enum = new[] { "right_click", "double_click", "middle_click", "hover" } } }, "number", "action"), async (e, c) =>
             {
