@@ -20,9 +20,26 @@ public static partial class When
     static readonly Dictionary<string, int> Small = new() { ["a"] = 1, ["an"] = 1, ["one"] = 1, ["ek"] = 1, ["एक"] = 1, ["two"] = 2, ["do"] = 2, ["दो"] = 2, ["three"] = 3, ["teen"] = 3, ["तीन"] = 3, ["four"] = 4, ["char"] = 4, ["चार"] = 4, ["five"] = 5, ["paanch"] = 5, ["panch"] = 5, ["पांच"] = 5, ["पाँच"] = 5, ["six"] = 6, ["chhe"] = 6, ["seven"] = 7, ["saat"] = 7, ["सात"] = 7, ["ten"] = 10, ["das"] = 10, ["दस"] = 10, ["fifteen"] = 15, ["pandrah"] = 15, ["twenty"] = 20, ["bees"] = 20, ["thirty"] = 30, ["tees"] = 30 };
     public static int? Number(string s) => int.TryParse(s, out var n) ? n : Small.TryGetValue(s.ToLowerInvariant(), out var v) ? v : null;
 
+    enum Part { None, Morning, Afternoon, Evening, Night }
+    const string DayPart = "(?<morning>morning|subah|सुबह)|(?<afternoon>afternoon|dopahar|dopeher|दोपहर)|(?<evening>evening|shaam|sham|शाम)|(?<night>tonight|night|raat|रात)";
+    static readonly Regex AnyPart = new($@"(?<![\p{{L}}\p{{M}}])(?:{DayPart})(?![\p{{L}}\p{{M}}])".Normalize(), RegexOptions.IgnoreCase);
+    static readonly Regex PartBefore = new($@"(?<![\p{{L}}\p{{M}}])(?:{DayPart})(?: (?:ko|ke|at|को|के))?\s*$".Normalize(), RegexOptions.IgnoreCase);
+    static readonly Regex PartAfter = new($@"^\s*(?:(?:in the|at) )?(?:{DayPart})(?![\p{{L}}\p{{M}}])".Normalize(), RegexOptions.IgnoreCase);
+    static Part PartOf(Match m) => m.Groups["morning"].Success ? Part.Morning : m.Groups["afternoon"].Success ? Part.Afternoon : m.Groups["evening"].Success ? Part.Evening : m.Groups["night"].Success ? Part.Night : Part.None;
+    static int Shift(int h, Part p) => p switch
+    {
+        Part.Afternoon when h < 7 => h + 12,
+        Part.Evening when h < 12 => h + 12,
+        Part.Night when h == 12 => 0,
+        Part.Night when h is >= 5 and < 12 => h + 12,
+        _ => h,
+    };
+    /// <summary>The hour meant by "7" when the sentence also says morning, evening and so on; null when it says neither.</summary>
+    public static int? HourOfDay(int h, string text) => AnyPart.Match(text.Normalize()) is { Success: true } m ? Shift(h, PartOf(m)) : null;
+
     [GeneratedRegex(@"\b(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|baje|बजे|o'?clock)", RegexOptions.IgnoreCase)] private static partial Regex Clock();
     [GeneratedRegex(@"\b(?:in |after )?(\d+|a|an|one|two|three|four|five|six|seven|ten|ek|do|teen|char|paanch|panch|das|एक|दो|तीन|चार|पांच|पाँच|सात|दस)\s+(minutes?|mins?|hours?|days?|weeks?|din|hafte|ghante|minat|दिन|हफ्ते|घंटे|मिनट)(?!\w)(?:\s+(?:mein|me|baad|में|बाद))?", RegexOptions.IgnoreCase)] private static partial Regex Relative();
-    [GeneratedRegex(@"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b", RegexOptions.IgnoreCase)] private static partial Regex Date();
+    [GeneratedRegex(@"\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![\p{L}\p{M}])|\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?\b", RegexOptions.IgnoreCase)] private static partial Regex Date();
     [GeneratedRegex(@"\b(20\d\d)-(\d\d)-(\d\d)\b")] private static partial Regex Iso();
 
     /// <returns>The moment, plus the text with the date words removed. A bare day means the end of that working day.</returns>
@@ -32,13 +49,25 @@ public static partial class When
         void Cut(Match m) => rest = rest.Remove(m.Index, m.Length).Insert(m.Index, " ");
         static Match Word(string s, string w) => Regex.Match(s, $@"(?<!\w)({w})(?!\w)", RegexOptions.IgnoreCase);
         var today = now.LocalDateTime.Date;
+        var night = false;
 
         if (Clock().Match(rest) is { Success: true } c && int.Parse(c.Groups[1].Value) is var h and <= 24)
         {
             var min = c.Groups[2].Success ? int.Parse(c.Groups[2].Value) : 0; var half = c.Groups[3].Value.ToLowerInvariant();
             if (half.StartsWith('p') && h < 12) h += 12; else if (half.StartsWith('a') && h == 12) h = 0;
+            var suffixed = half.StartsWith('a') || half.StartsWith('p');
+            var part = suffixed ? Part.None : AnyPart.Match(rest) is { Success: true } named ? PartOf(named) : Part.None;
+            if (part != Part.None) { night = part == Part.Night && h is <= 4 or 12; h = Shift(h, part); }
             else if (half is "baje" or "बजे" && h < 9) h += 12; // "5 baje" in this owner's day means the afternoon
-            if (h < 24 && min < 60) { time = new(h, min); Cut(c); }
+            if (h < 24 && min < 60)
+            {
+                time = new(h, min);
+                // Take the word that named the part of the day with the time, so it doesn't stay in the title.
+                int from = c.Index, to = c.Index + c.Length;
+                if (!suffixed && PartBefore.Match(rest[..from]) is { Success: true } pb) from = pb.Index;
+                if (!suffixed && PartAfter.Match(rest[to..]) is { Success: true } pa) to += pa.Length;
+                rest = rest[..from] + " " + rest[to..];
+            }
         }
         if (Iso().Match(rest) is { Success: true } i) { day = new(int.Parse(i.Groups[1].Value), int.Parse(i.Groups[2].Value), int.Parse(i.Groups[3].Value)); Cut(i); }
         else if (Date().Match(rest) is { Success: true } d)
@@ -70,7 +99,8 @@ public static partial class When
         for (string was = ""; was != rest;) { was = rest; rest = Regex.Replace(rest, $@"(^|\s)({Glue})$|^(तक|को|tak)\s", " ", RegexOptions.IgnoreCase).Trim(' ', ',', '.'); }
         if (exact != null) return (exact, rest, true);
         var dt = (day ?? today) + (time ?? dayEnd ?? new TimeOnly(21, 0)).ToTimeSpan();
-        if (day == null && dt < now.LocalDateTime) dt = dt.AddDays(1);
+        // "Aaj raat 2 baje" is the night that is coming, not the one that has passed.
+        if ((day == null || night && day == today) && dt < now.LocalDateTime) dt = dt.AddDays(1);
         return (new DateTimeOffset(dt, TimeZoneInfo.Local.GetUtcOffset(dt)), rest, time != null);
     }
 }

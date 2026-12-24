@@ -64,7 +64,8 @@ public sealed class Db : IDisposable
     {
         lock (_gate)
         {
-            if (_depth++ == 0) Exec("BEGIN IMMEDIATE");
+            if (_depth == 0) Exec("BEGIN IMMEDIATE");
+            _depth++; // counted only once BEGIN worked
             var ok = false;
             try { work(); ok = true; }
             finally { if (--_depth == 0) Exec(ok ? "COMMIT" : "ROLLBACK"); }

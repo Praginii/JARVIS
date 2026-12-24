@@ -254,8 +254,13 @@ public sealed partial class Assistant
         if (span is { } s) (at, rest) = (now + s.Span, s.Left);
         else if (When.Parse(t, now) is { At: { } w, HasTime: true } p) (at, rest) = (w, p.Text);
         else if (Regex.Match(t, @"\bat (\d{1,2})(?::(\d\d))?(?!\d)", O) is { Success: true } m && int.Parse(m.Groups[1].Value) is var h and < 24)
-        {   // "at 7" means the next seven o'clock
-            var d = now.LocalDateTime.Date.AddHours(h).AddMinutes(m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 0); if (kind != "wake" && h < 12 && d < now.LocalDateTime) d = d.AddHours(12); if (d < now.LocalDateTime) d = d.AddDays(1); (at, rest) = (new(d, TimeZoneInfo.Local.GetUtcOffset(d)), t.Remove(m.Index, m.Length));
+        {   // "at 7" means the next seven o'clock, unless a day or a part of the day was named too
+            var min = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 0; var without = t.Remove(m.Index, m.Length);
+            var named = When.Parse(without, now); var said = When.HourOfDay(h, t); var day = named.At?.LocalDateTime.Date;
+            var d = (day ?? now.LocalDateTime.Date).AddHours(said ?? h).AddMinutes(min);
+            if (said == null && h is > 0 and < 12 && (day == null ? kind != "wake" && d < now.LocalDateTime : h < 7 && kind != "wake")) d = d.AddHours(12);
+            if ((day == null || day == now.LocalDateTime.Date) && d < now.LocalDateTime) d = d.AddDays(1);
+            (at, rest) = (new(d, TimeZoneInfo.Local.GetUtcOffset(d)), named.At == null ? without : named.Text);
         }
         else return null;
         rest = Regex.Replace(rest, @"^(please )?((set|start|put) )?((a|an|the|my) )?(remind me|wake me( up)?|timer|alarm|mujhe yaad dila\w*|yaad dila\w*|मुझे याद दिला\S*|याद दिला\S*)(?!\w)", "", O); rest = Regex.Replace(rest, @"(?<!\w)(mujhe |मुझे )?(yaad dila\w*|याद दिला\S*)( (dena|do|देना|दो))?(?!\w)|(?<!\w)(timer|alarm|टाइमर|अलार्म)(?!\w)|(?<!\w)(lagao|laga do|set karo|start karo|लगाओ|लगा दो)(?!\w)", " ", O);

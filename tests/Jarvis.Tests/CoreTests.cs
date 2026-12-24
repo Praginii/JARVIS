@@ -338,3 +338,59 @@ public class SceneTests
         var s = b.Start(p, issues, null, null); Assert.StartsWith("Good afternoon, sir.", s.Spoken); Assert.Contains("Rushed", s.Spoken); Assert.True(s.Serious); s.Scene.Checked(Path.GetTempPath());
     }
 }
+
+public class SpokenTimeTests
+{
+    // Friday 18 December 2026, 15:10.
+    static readonly DateTimeOffset Now = new(new DateTime(2026, 12, 18, 15, 10, 0), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2026, 12, 18)));
+
+    [Theory]
+    [InlineData("kal subah 6 baje uthna", 19, 6, "uthna")]
+    [InlineData("कल सुबह 6 बजे जिम", 19, 6, "जिम")]
+    [InlineData("raat 10 baje dawai", 18, 22, "dawai")]
+    [InlineData("tonight 10 baje call", 18, 22, "call")]
+    [InlineData("रात 11 बजे सोना", 18, 23, "सोना")]
+    [InlineData("aaj raat 2 baje backup", 19, 2, "backup")]
+    [InlineData("raat ko 12 baje backup", 19, 0, "backup")]
+    [InlineData("shaam 5 baje chai", 18, 17, "chai")]
+    [InlineData("5 baje call", 18, 17, "call")]
+    public void Part_of_the_day_decides_the_hour(string said, int day, int hour, string title)
+    {
+        var (at, text, _) = When.Parse(said, Now);
+        Assert.Equal(day, at!.Value.Day); Assert.Equal(hour, at.Value.Hour); Assert.Equal(title, text);
+    }
+
+    [Theory]
+    [InlineData("buy 2 markers")]
+    [InlineData("read 4 novels")]
+    [InlineData("order 3 decorations")]
+    [InlineData("clear 10 junk files")]
+    [InlineData("finish 2 separate edits")]
+    public void Ordinary_words_are_not_month_names(string said) => Assert.Null(When.Parse(said, Now).At);
+
+    [Theory]
+    [InlineData("submit 12 march", 3, 12)]
+    [InlineData("pay on 5th December", 12, 5)]
+    [InlineData("3 sept review", 9, 3)]
+    [InlineData("review on jan 4", 1, 4)]
+    public void Real_dates_still_work(string said, int month, int day)
+    {
+        var at = When.Parse(said, Now).At!.Value;
+        Assert.Equal(month, at.Month); Assert.Equal(day, at.Day);
+    }
+
+    [Fact] public void Hinglish_alarm_is_understood() => Assert.Equal("remind", Router.Read("subah 6 baje alarm lagao")?.Name);
+}
+
+public class OwnerFactTests
+{
+    [Fact] public void Owner_repeating_a_fact_protects_it_from_outside_content()
+    {
+        using var r = new Rig(); var v = r.Memory.Entity("sponsor", "Acme");
+        r.Memory.Learn(v.Id, "deadline", "20 December", Certainty.Proposed, .5, Origin.External, "mail:1");
+        r.Memory.Learn(v.Id, "deadline", "20 December", Certainty.Observed, 1, Origin.Owner, "owner");
+        var (_, conflict) = r.Memory.Learn(v.Id, "deadline", "25 December", Certainty.Observed, 1, Origin.External, "mail:2");
+        Assert.NotNull(conflict);
+        Assert.Equal("20 December", r.Memory.Current(v.Id, "deadline")!.Value);
+    }
+}

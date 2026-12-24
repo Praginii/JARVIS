@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- "Subah 6 baje", "raat 10 baje" and "कल सुबह 6 बजे" now mean the right half of the day.
+- Words such as "markers", "novels" or "junk" are no longer read as month names.
+- "Remind me tomorrow at 7" is set for tomorrow, not today.
+- "Subah 6 baje alarm lagao" is understood.
+- Late reminders say so in Hindi and Hinglish too, and a wake-up no longer reads out an empty reminder.
+- Outside content can no longer overwrite a fact you repeated yourself.
+- A database busy at the start of a transaction no longer disables later transactions.
+
 ## 0.9.0, December 2026
 
 First public version.

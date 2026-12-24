@@ -76,8 +76,11 @@ public sealed partial class Memory(Db db, EventLog events, IClock clock)
             var cur = Current(entity, key);
             if (cur != null && Norm(cur.Value) == Norm(value))
             {
-                var better = new { id = cur.Id, certainty = Rank(cur) >= Rank(cur with { Certainty = certainty, Origin = origin }) ? cur.Certainty : certainty, confidence = Math.Max(cur.Confidence, confidence), now, expires = expires ?? cur.Expires };
-                db.Exec("UPDATE facts SET certainty=$certainty, confidence=$confidence, updated=$now, expires=$expires WHERE id=$id", better);
+                // Keep whichever is stronger: who said it, and how sure they were.
+                var sure = Rank(cur with { Certainty = certainty }) > Rank(cur) ? certainty : cur.Certainty;
+                var mine = origin == Origin.Owner && cur.Origin != Origin.Owner;
+                var better = new { id = cur.Id, certainty = sure, origin = mine ? origin : cur.Origin, source = mine ? source : cur.Source, confidence = Math.Max(cur.Confidence, confidence), now, expires = expires ?? cur.Expires };
+                db.Exec("UPDATE facts SET certainty=$certainty, origin=$origin, source=$source, confidence=$confidence, updated=$now, expires=$expires WHERE id=$id", better);
                 fresh = Current(entity, key);
                 return;
             }
