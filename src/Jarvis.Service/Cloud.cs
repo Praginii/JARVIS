@@ -59,7 +59,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
     {
         var primary = Model(p);
         var candidates = p.Id == "gemini"
-            ? new[] { primary, "gemini-2.5-flash", "gemini-2.5-flash-lite" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            ? new[] { primary, "gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-lite-latest" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
             : [primary];
 
         Exception? last = null;

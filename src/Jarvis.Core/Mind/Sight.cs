@@ -68,7 +68,9 @@ public static partial class Onscreen
     public static double Alike(string a, string b) => Same(a, b);
     static double Same(string a, string b)
     {
-        if (a == b) return 1; var cross = Hindi(a) != Hindi(b); int n = Math.Min(a.Length, b.Length);
+        if (a == b) return 1;
+        if (a is "ok" or "okay" && b is "ओके" or "ओक" || b is "ok" or "okay" && a is "ओके" or "ओक") return .95;
+        var cross = Hindi(a) != Hindi(b); int n = Math.Min(a.Length, b.Length);
         if (!cross) return n >= 4 && (b.StartsWith(a) || a.StartsWith(b)) ? .92 : n >= 5 && (Near(a, b) || Stem(a, b) >= 5 && Stem(a, b) >= .64 * Math.Max(a.Length, b.Length)) ? .85 : 0;
         string x = Bones(a), y = Bones(b); if (x.Length < 2 || y.Length < 2) return 0; return x == y ? .95 : Math.Min(x.Length, y.Length) >= 3 && (y.StartsWith(x) || x.StartsWith(y)) ? .85 : 0;
     }

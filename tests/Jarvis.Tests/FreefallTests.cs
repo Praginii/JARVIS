@@ -66,4 +66,11 @@ public sealed class FreefallTests : IDisposable
     [InlineData("open rectangle", false)]
     public void Hinglish_risk_words_are_detected(string label, bool risky)
         => Assert.Equal(risky, Onscreen.Risky(label, "button"));
+
+    [Fact]
+    public void Ok_matches_hindi_okay_for_explicit_voice_commands()
+    {
+        Assert.True(Onscreen.Ordered("किओस्क पोर्टल में प्रिंट सक्सेस का मैसेज आ रहा है, उसे ओके कर दीजिए।", "OK", "button"));
+        Assert.True(Onscreen.Fits("OK", "उसे ओके कर दीजिए") >= .8);
+    }
 }

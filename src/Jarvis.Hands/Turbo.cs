@@ -272,10 +272,12 @@ public sealed partial class HandsService
         try
         {
             var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
-            var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx, Y = sy }), 2);
+            var pt = new Point { X = sx, Y = sy };
+            var hit = Win.GetAncestor(Win.WindowFromPoint(pt), 2);
             if (hit == 0) return new(false, "Nothing is at that point on screen.");
             Guard(hit);
-            if (!await Desk.Focus(hit, c)) return new(false, "I couldn't bring that window to the front.");
+            // If Windows blocks SetForegroundWindow (common on Edge alert/print dialogs), still click when the target pixel is visibly unobstructed.
+            if (!await Desk.Focus(hit, c) && !Win.PointBelongsTo(pt, hit)) return new(false, "I couldn't bring that window to the front.");
             if (!await Released(c)) return new(false, StillHeld);
 
             if (pointer != null)
@@ -323,10 +325,11 @@ public sealed partial class HandsService
             int sw = Win.GetSystemMetrics(0), sh = Win.GetSystemMetrics(1);
             var (sx1, sy1) = ScreenPoint(x1, y1, sw, sh);
             var (sx2, sy2) = ScreenPoint(x2, y2, sw, sh);
-            var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx1, Y = sy1 }), 2);
+            var pt1 = new Point { X = sx1, Y = sy1 };
+            var hit = Win.GetAncestor(Win.WindowFromPoint(pt1), 2);
             if (hit == 0) return new(false, "Nothing is at the start point on screen.");
             Guard(hit);
-            if (!await Desk.Focus(hit, c)) return new(false, "I couldn't bring that window to the front.");
+            if (!await Desk.Focus(hit, c) && !Win.PointBelongsTo(pt1, hit)) return new(false, "I couldn't bring that window to the front.");
             if (!await Released(c)) return new(false, StillHeld);
 
             var (down, up) = button.ToLowerInvariant() switch

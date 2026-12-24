@@ -21,6 +21,7 @@ static class Win
     [DllImport("user32.dll")] public static extern bool IsWindow(nint h);
     [DllImport("user32.dll")] public static extern bool IsIconic(nint h);
     [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool BringWindowToTop(nint h);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint h);
     [DllImport("user32.dll")] public static extern bool ShowWindow(nint h, int c);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(nint h, StringBuilder s, int n);
@@ -159,12 +160,26 @@ public static class Desk
         for (int i = 0; i < 6; i++)
         {
             if (Win.GetForegroundWindow() == h) return true;
-            if (!Win.SetForegroundWindow(h))
+            var fg = Win.GetForegroundWindow();
+            var mine = Win.GetCurrentThreadId();
+            var theirs = fg != 0 ? Win.GetWindowThreadProcessId(fg, out _) : 0;
+            var target = Win.GetWindowThreadProcessId(h, out _);
+            bool a1 = theirs != 0 && theirs != mine && Win.AttachThreadInput(mine, theirs, true);
+            bool a2 = target != 0 && target != mine && target != theirs && Win.AttachThreadInput(mine, target, true);
+            try
             {
-                var mine = Win.GetCurrentThreadId(); var theirs = Win.GetWindowThreadProcessId(Win.GetForegroundWindow(), out _);
-                Win.AttachThreadInput(mine, theirs, true); Win.SetForegroundWindow(h); Win.AttachThreadInput(mine, theirs, false);
+                // On retry 2, nudge Windows' foreground lock with a zero-effect Alt press/release.
+                if (i == 2) Win.SendInput(2, [new() { Type = 1, K = new() { Vk = 0x12 } }, new() { Type = 1, K = new() { Vk = 0x12, Flags = 2 } }], Marshal.SizeOf<Win.INPUT>());
+                Win.BringWindowToTop(h);
+                Win.SetForegroundWindow(h);
+                if (Win.IsIconic(h)) Win.ShowWindow(h, 9);
             }
-            await Task.Delay(60, c);
+            finally
+            {
+                if (a2) Win.AttachThreadInput(mine, target, false);
+                if (a1) Win.AttachThreadInput(mine, theirs, false);
+            }
+            await Task.Delay(55, c);
         }
         return Win.GetForegroundWindow() == h;
     }
