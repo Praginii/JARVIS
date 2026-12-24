@@ -36,7 +36,7 @@ public sealed class AgentHub : IDisposable
         "plan_read", "task_add", "task_set",
         "memory_search", "memory_save",
         "skill_list", "skill_read", "skill_create", "skill_learn_web", "self_improve",
-        "file_find", "system_info", "windows_list",
+        "file_find", "file_read", "file_write", "system_info", "windows_list",
         "macro_list", "macro_save", "macro_run", "automation_list", "app_note_list", "app_note_set",
         "ai_cli_status",
     };

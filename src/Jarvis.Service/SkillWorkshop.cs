@@ -88,6 +88,13 @@ public sealed partial class SkillWorkshop
             3. Wait for the auto-captured post-click frame before the next step. Never guess coordinates blindly.
             """, "builtin");
 
+        Save("Coding & Web Builder", "Create working code, apps, scripts, and single-file HTML/CSS/JS websites directly via file_write (never type code into Notepad or Terminal!).", ["code", "program", "calculator", "website", "web", "html", "python", "script", "app", "बनाओ", "कोड", "प्रोग्राम", "वेबसाइट", "कैलकुलेटर"], """
+            1. Call `file_write(path, content)` directly (e.g. `Desktop/calculator.html` or `Desktop/calculator.py`). NEVER open Notepad or Terminal just to type multi-line code!
+            2. Prefer single-file responsive HTML+CSS+JS for instant browser apps/calculators/websites, or zero-dependency Python `tkinter` for desktop apps (avoid PyQt6 unless installed).
+            3. Verify the saved file with `file_read(path)`.
+            4. For `.html` websites, call `file_open(path)` so it opens immediately in the browser.
+            """, "builtin");
+
         Save("Superhuman PC Operator", "Operate Windows faster and more accurately than a human using deterministic APIs, shortcuts, batching, and verification.", ["pc", "computer", "fast", "auto", "system", "window", "keyboard", "mouse", "speed", "control", "कंप्यूटर", "सिस्टम", "तेज", "ऑटोमेट"], """
             Speed & Accuracy Hierarchy (always pick the highest deterministic layer first):
             1. **Direct API / Shortcut (fastest, 0 px error):** `page_open`, `youtube_search`, `app_open`, `window` (minimize/maximize/close/half), `file_find`, `file_trash`, `volume`, `media`, `hotkey` (`ctrl+s`, `ctrl+l`, `ctrl+f`, `ctrl+shift+p`, `k`/`j`/`l`/`5`).

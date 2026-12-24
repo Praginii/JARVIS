@@ -51,7 +51,19 @@ public sealed class SkillWorkshopTests : IDisposable
 
         var run = new Run();
         var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
-        foreach (var name in new[] { "skill_list", "skill_read", "skill_create", "skill_learn_web", "skill_delete", "self_improve" })
+        foreach (var name in new[] { "skill_list", "skill_read", "skill_create", "skill_learn_web", "skill_delete", "self_improve", "file_write", "file_read" })
             Assert.Contains(name, tools.Keys);
+    }
+
+    [Fact]
+    public async Task File_write_and_file_read_create_and_verify_code_inside_projects()
+    {
+        var run = new Run();
+        var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+        var path = Path.Combine(k.DataDir, "projects", "calc.html");
+        var res = await tools["file_write"].Run(Json.Element(new { path, content = "<h1>Calculator</h1>" }), default);
+        Assert.Contains("Created", res);
+        var content = await tools["file_read"].Run(Json.Element(new { path }), default);
+        Assert.Equal("<h1>Calculator</h1>", content);
     }
 }

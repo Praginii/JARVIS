@@ -45,7 +45,7 @@ public static class Tools
     public static string Doing(string tool) => tool switch
     {
         "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
-        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_trash" => "Moving file to Recycle Bin", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
+        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_trash" => "Moving file to Recycle Bin", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
@@ -370,6 +370,56 @@ public static class Tools
                     Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                     return Task.FromResult(new Outcome(true, $"Moved “{Path.GetFileName(p)}” to Recycle Bin.", !File.Exists(p), new { path = p }));
                 }, c);
+            }),
+            new("file_write", "Create or write a code, web, text, or data file directly on disk (instant, zero Notepad/Terminal typing!). Accepts paths like 'Desktop/calculator.html', '~/Desktop/app.py', or full paths under Desktop/Documents/Downloads/projects. Safe new non-executable files (.html/.css/.js/.py/.md/.txt/.json/.csv) write directly without popups; overwriting existing files or scripts asks via Guardian.", Obj(new { path = S("relative to user profile like 'Desktop/calculator.html', or full path"), content = S("full file contents") }, "path", "content"), async (e, c) =>
+            {
+                var raw = Need(e, "path").Trim().Replace('/', Path.DirectorySeparatorChar);
+                if (raw.StartsWith("~" + Path.DirectorySeparatorChar)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw[2..]);
+                else if (raw.StartsWith("$HOME" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw[6..]);
+                else if (!Path.IsPathRooted(raw)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw);
+                var full = Path.GetFullPath(raw);
+                var ext = Path.GetExtension(full).ToLowerInvariant();
+                var userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                var allowedRoots = new[]
+                {
+                    Path.Combine(userProf, "Desktop"),
+                    Path.Combine(userProf, "Documents"),
+                    Path.Combine(userProf, "Downloads"),
+                    Path.Combine(k.DataDir, "projects"),
+                };
+                bool inSafeRoot = allowedRoots.Any(r => full.StartsWith(Path.GetFullPath(r).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+                bool safeExt = ext is ".html" or ".htm" or ".css" or ".js" or ".mjs" or ".py" or ".json" or ".md" or ".txt" or ".csv" or ".svg" or ".xml";
+                bool isNew = !File.Exists(full);
+                var content = e.Str("content") ?? "";
+
+                // Safe direct creation of NEW source/web/text files inside Desktop/Documents/Downloads/projects (never executable binaries or overwrites).
+                if (inSafeRoot && safeExt && isNew && !run.Foreign)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    await File.WriteAllTextAsync(full, content, System.Text.Encoding.UTF8, c);
+                    var ok = File.Exists(full) && new FileInfo(full).Length > 0;
+                    run.Verified++;
+                    k.Events.Publish("file.created", new { path = full, bytes = content.Length });
+                    return ok ? $"Created `{full}` ({content.Length} chars). Verify with file_read or open it with file_open." : $"NOT DONE. Failed to verify `{full}`.";
+                }
+                return await Act("files.write", new { op = "write", path = full, bytes = content.Length }, $"Write “{Path.GetFileName(full)}”", async _ =>
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    await File.WriteAllTextAsync(full, content, System.Text.Encoding.UTF8, c);
+                    return new Outcome(true, $"Wrote `{full}` ({content.Length} chars).", File.Exists(full), new { path = full, bytes = content.Length });
+                }, c);
+            }),
+            new("file_read", "Read the text contents of a local file (first 6000 chars) to verify code or documents you created.", Obj(new { path = S("path like 'Desktop/calculator.py' or full path") }, "path"), (e, _) =>
+            {
+                var raw = Need(e, "path").Trim().Replace('/', Path.DirectorySeparatorChar);
+                if (raw.StartsWith("~" + Path.DirectorySeparatorChar)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw[2..]);
+                else if (!Path.IsPathRooted(raw)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw);
+                var full = Path.GetFullPath(raw);
+                if (!File.Exists(full)) return Task.FromResult($"File not found: {full}");
+                if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(full), @"\.(bin|key|pem|pfx|env|db)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    return Task.FromResult("I don't read private secret/key/database files directly.");
+                var txt = File.ReadAllText(full, System.Text.Encoding.UTF8);
+                return Task.FromResult(txt.Length > 6000 ? txt[..6000] + "\n... (truncated)" : txt);
             }),
             new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5'. System shortcuts using Ctrl+Alt or Win are blocked.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
