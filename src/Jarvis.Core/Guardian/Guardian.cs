@@ -20,8 +20,8 @@ public static class Capabilities
     {
         new("memory.read", Risk.Read, "look something up"), new("task.read", Risk.Read, "read your tasks"), new("screen.read", Risk.Read, "read the current window"),
         new("web.read", Risk.Read, "read public pages"), new("mail.read", Risk.Read, "read authorized mail"), new("calendar.read", Risk.Read, "read your calendar"),
-        new("drive.read", Risk.Read, "find Drive files"), new("youtube.read", Risk.Read, "read channel statistics"), new("files.read", Risk.Read, "find files"),
-        new("memory.write", Risk.Reversible, "remember something"), new("task.write", Risk.Reversible, "organize your tasks"), new("deal.write", Risk.Reversible, "update sponsorship records"),
+        new("drive.read", Risk.Read, "find Drive files"), new("youtube.read", Risk.Read, "read channel statistics"), new("files.read", Risk.Read, "find files"), new("system.read", Risk.Read, "inspect system status and open windows"), new("clipboard.read", Risk.Read, "read the clipboard"),
+        new("clipboard.write", Risk.Reversible, "copy text to the clipboard"), new("memory.write", Risk.Reversible, "remember something"), new("task.write", Risk.Reversible, "organize your tasks"), new("deal.write", Risk.Reversible, "update sponsorship records"),
         new("overlay.show", Risk.Reversible, "show something on screen"), new("speak", Risk.Reversible, "speak"),
         new("app.launch", Risk.Reversible, "open an app", Scoped: "app"), new("url.open", Risk.Reversible, "open a page", Scoped: "host"), new("window.manage", Risk.Reversible, "move or minimize a window", Scoped: "app"),
         new("media.pause", Risk.Reversible, "pause playback", Scoped: "app"), new("volume.set", Risk.Reversible, "change the volume"), new("file.open", Risk.Reversible, "open a file or folder"), new("screen.save", Risk.Reversible, "save a screenshot"), new("power.lock", Risk.Reversible, "lock the PC"), new("draft.write", Risk.Reversible, "prepare a draft"), new("media.process", Risk.Reversible, "make an edited copy of a video"),

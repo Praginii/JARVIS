@@ -12,16 +12,16 @@ public static class Tools
 {
     static object Obj(object props, params string[] required) => new { type = "object", properties = props, required };
     static object S(string d) => new { type = "string", description = d };
-    static readonly HashSet<string> Strangers = ["web_read", "news_search", "mail_search", "mail_read", "screen_look", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
+    static readonly HashSet<string> Strangers = ["web_read", "news_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "type_text" => "Typing", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "mouse_action" => "Clicking", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
-    public static bool Acts(string tool) => tool is "press" or "type_text" or "window";
+    public static bool Acts(string tool) => tool is "press" or "mouse_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "window";
 
     /// <summary>What another assistant on this PC may use, once the owner turned that on. No input, no pages, no mail.</summary>
     static readonly HashSet<string> ForAgents = ["plan_read", "task_add", "task_set", "memory_search", "memory_save", "chat_search", "chat_read", "calendar_read"];
@@ -56,7 +56,7 @@ public static class Tools
         string Absent(JsonElement e) => e.Str("app") is { Length: > 0 } n ? $"{n} has no open window. Call app_open first, then try again." : "No window is open.";
         async Task<string> PressIt(Target t, string app, CancellationToken c)
         {
-            run.Presses++; run.On(t.Window); var r = await Act("input.act", new { app, press = t.Name }, $"Press “{(t.Name.Length > 60 ? t.Name[..58] + "…" : t.Name)}” in {app}", x => k.Hands.Press(t, x), c, named: Asked(t.Name, t.Kind)); await Task.Delay(250, c); return Desk.Working() is { } w && !r.StartsWith("Waiting") ? $"{r} The window now shows “{w.Title}”. Call screen_look to see what it shows before the next step." : r;
+            run.Presses++; run.On(t.Window); var r = await Act("input.act", new { app, press = t.Name }, $"Press “{(t.Name.Length > 60 ? t.Name[..58] + "…" : t.Name)}” in {app}", x => k.Hands.Press(t, x), c, named: Asked(t.Name, t.Kind)); await Task.Delay(80, c); return Desk.Working() is { } w && !r.StartsWith("Waiting") ? $"{r} The window now shows “{w.Title}”. Call screen_look to see what it shows before the next step." : r;
         }
         var list = new List<Tool>
         {
@@ -155,6 +155,105 @@ public static class Tools
             {
                 var cols = e.GetProperty("columns").EnumerateArray().Select(x => x.ToString()).ToArray(); var rows = e.GetProperty("rows").EnumerateArray().Select(r => r.EnumerateArray().Select(x => x.ToString()).ToArray()).ToArray(); Part body = cols.Length == 2 ? new Facts([.. rows.Select(r => new FactItem(r[0], r[1]))]) : new Comparison(cols, rows);
                 show(new Scene("research", [new Headline(Need(e, "title")), body], e.Str("source"), 30).Checked(Paths.In("media"))); return Task.FromResult("It will appear with your answer.");
+            }),
+            new("windows_list", "List every open application window on this PC right now (app, title, PID, minimized, active).", Obj(new { }), (_, _) =>
+            {
+                var active = Desk.Working()?.Handle ?? 0;
+                var wins = Desk.All().Where(w => !Desk.Own.Contains(w.Pid)).Select(w => new { app = Desk.Name(w), w.Title, w.Pid, minimized = w.Minimized, active = w.Handle == active }).ToList();
+                return Task.FromResult(wins.Count == 0 ? "No open application windows." : Json.Write(wins));
+            }),
+            new("system_info", "Instant PC telemetry: RAM used/total GB, battery, uptime, disk free space, screen resolution, active window, and top memory processes.", Obj(new { top = new { type = "integer", description = "how many top processes to include (default 8)" } }), (e, _) =>
+            {
+                var top = (int)Math.Clamp(e.Num("top") ?? 8, 1, 20);
+                return Task.FromResult(Json.Write(Sys.Snapshot(top)));
+            }),
+            new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5'. System shortcuts using Ctrl+Alt or Win are blocked.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
+            {
+                var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
+                var combo = Need(e, "keys").Trim().ToLowerInvariant(); var app = f == null ? "" : Desk.Name(f);
+                var safeKey = !run.Foreign && Onscreen.Wanted(run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
+                return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
+            }),
+            new("mouse_action", "Perform right_click, double_click, middle_click or hover on a numbered element from the latest screen_look (useful for context menus, opening files/folders, hover tooltips).", Obj(new { number = new { type = "integer", description = "from latest screen_look" }, action = new { type = "string", @enum = new[] { "right_click", "double_click", "middle_click", "hover" } } }, "number", "action"), async (e, c) =>
+            {
+                var num = (int)(e.Num("number") ?? 0); var action = Need(e, "action");
+                var one = await Task.Run(() => k.Hands.Numbered(num), c);
+                if (one == null) return "That number no longer matches the screen. Call screen_look again.";
+                var app = Desk.Name(Desk.Of(one.Window));
+                run.Presses++; run.On(one.Window);
+                return await Act("input.act", new { app, mouse = action, target = one.Name }, $"{action.Replace('_', ' ')} on “{one.Name}” in {app}", t => k.Hands.MouseAct(one, action, t), c, named: Asked(one.Name, one.Kind));
+            }),
+            new("clipboard_read", "Read the text currently copied in the Windows clipboard.", Obj(new { }), (_, _) =>
+            {
+                var text = Jarvis.Hands.Clip.Read();
+                if (text == null) return Task.FromResult("Clipboard is busy right now.");
+                if (text.Length == 0) return Task.FromResult("Clipboard is empty or does not contain text.");
+                if (System.Text.RegularExpressions.Regex.IsMatch(text, @"(sk-|AIza|ghp_|gho_|AKIA|BEGIN [A-Z ]*PRIVATE KEY)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    return Task.FromResult("Clipboard appears to contain a secret or API key, so I did not read it into the model.");
+                return Task.FromResult(Wrap("clipboard", text.Length > 8000 ? text[..8000] + "\n…[truncated]" : text));
+            }),
+            new("clipboard_write", "Copy text straight to the Windows clipboard instantaneously.", Obj(new { text = S("text to copy") }, "text"), (e, c) =>
+            {
+                var text = Need(e, "text");
+                return Act("clipboard.write", new { length = text.Length }, $"Copy {text.Length} characters to clipboard", _ => Task.FromResult(Jarvis.Hands.Clip.Write(text) ? new Outcome(true, $"Copied {text.Length} characters.", true) : new Outcome(false, "Clipboard is busy.")), c);
+            }),
+            new("fast_paste", "Paste text instantaneously (<20 ms) into the active field via Ctrl+V and restore the previous clipboard. Much faster than type_text for long text or code.", Obj(new { app = S("target app name; leave out for active window"), text = S("text to paste") }, "text"), (e, c) =>
+            {
+                var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
+                var text = Need(e, "text"); var app = f == null ? "" : Desk.Name(f);
+                var theirs = !run.Foreign && !text.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(text, run.Recent) >= .8;
+                return Act("input.act", new { app, pasteLength = text.Length }, $"Paste {text.Length} characters in {app}", t => k.Hands.FastPaste(text, f?.Handle ?? 0, t), c, named: theirs);
+            }),
+            new("pc_batch", "Execute up to 12 fast desktop steps in ONE turn — dramatically faster than calling tools one by one. Allowed ops: open (target=app), focus (target=app), hotkey (target=combo), type (target=text), paste (target=text), scroll (target=down|up|top|bottom), wait (ms=50..2000), minimize/maximize/left/right/restore (target=app). Stops on first failure or approval prompt.", Obj(new { steps = new { type = "array", items = new { type = "object", properties = new { op = new { type = "string", @enum = new[] { "open", "focus", "hotkey", "type", "paste", "scroll", "wait", "minimize", "maximize", "left", "right", "restore" } }, target = S("app name, hotkey combo, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "steps"), async (e, c) =>
+            {
+                var steps = e.GetProperty("steps").EnumerateArray().Take(12).ToList();
+                if (steps.Count == 0) return "No steps provided.";
+                var log = new List<string>();
+                for (int idx = 0; idx < steps.Count; idx++)
+                {
+                    c.ThrowIfCancellationRequested();
+                    var st = steps[idx]; var op = Need(st, "op"); var target = st.Str("target") ?? "";
+                    if (op == "wait") { await Task.Delay((int)Math.Clamp(st.Num("ms") ?? 200, 30, 2000), c); log.Add($"{idx + 1}. waited"); continue; }
+                    string res;
+                    switch (op)
+                    {
+                        case "open":
+                            res = await Act("app.launch", new { app = target }, $"Open {target}", t => k.Hands.Open(target, t), c);
+                            if (Desk.Find(target) is { } ow) run.On(ow.Handle);
+                            break;
+                        case "focus":
+                            var fw = Desk.Find(target);
+                            if (fw == null || Desk.Own.Contains(fw.Pid)) return $"Stopped at step {idx + 1} (focus {target}): no open window found. Done so far: {string.Join("; ", log)}";
+                            run.On(fw.Handle);
+                            res = await Act("window.manage", new { app = Desk.Name(fw), op = "front" }, $"Focus {Desk.Name(fw)}", async t => new(await Desk.Focus(fw.Handle, t), "Focused."), c);
+                            break;
+                        case "hotkey":
+                            var hw = Where(st); var happ = hw == null ? "" : Desk.Name(hw);
+                            res = await Act("input.act", new { app = happ, keys = target }, $"Press {target} in {happ}", t => k.Hands.Keys(target, hw?.Handle ?? 0, t), c, named: !run.Foreign && Onscreen.Wanted(run.Recent) && target.ToLowerInvariant() is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter"));
+                            break;
+                        case "type":
+                            var tw = Where(st); var tapp = tw == null ? "" : Desk.Name(tw);
+                            res = await Act("input.act", new { app = tapp, type = target }, $"Type in {tapp}", t => k.Hands.Type(target, null, tw?.Handle ?? 0, t), c, named: !run.Foreign && !target.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(target, run.Recent) >= .8);
+                            break;
+                        case "paste":
+                            var pw = Where(st); var papp = pw == null ? "" : Desk.Name(pw);
+                            res = await Act("input.act", new { app = papp, pasteLength = target.Length }, $"Paste in {papp}", t => k.Hands.FastPaste(target, pw?.Handle ?? 0, t), c, named: !run.Foreign && !target.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(target, run.Recent) >= .8);
+                            break;
+                        case "scroll":
+                            var sw = Where(st); if (sw == null) return $"Stopped at step {idx + 1} (scroll): no active window.";
+                            var down = target is not ("up" or "top");
+                            res = await Act("view.scroll", new { app = Desk.Name(sw), d = target }, $"Scroll {target}", t => target is "top" or "bottom" ? k.Hands.ScrollEnd(down, sw.Handle, t) : k.Hands.Scroll(down, .75, sw.Handle, t), c);
+                            break;
+                        default:
+                            var ww = target.Length > 0 ? Desk.Find(target) : Where(st);
+                            if (ww == null || Desk.Own.Contains(ww.Pid)) return $"Stopped at step {idx + 1} ({op} {target}): no open window found.";
+                            res = await Act("window.manage", new { app = Desk.Name(ww), op }, $"{op}: {Desk.Name(ww)}", async t => { var ok = op switch { "minimize" => await Desk.Minimize(ww.Handle, t), "maximize" => await Arrange.Maximize(ww.Handle, t), "left" or "right" => await Arrange.Half(ww.Handle, op == "left", t), _ => await Desk.Restore(ww.Handle, t) }; return new(ok, ok ? "Done." : "Window didn't respond.", ok); }, c);
+                            break;
+                    }
+                    log.Add($"{idx + 1}. {op}({target}) => {res}");
+                    if (res.StartsWith("Waiting") || res.StartsWith("NOT DONE")) return $"Batch paused at step {idx + 1}/{steps.Count}. {string.Join(" | ", log)}";
+                }
+                return $"Batch complete ({steps.Count} steps): {string.Join(" | ", log)}";
             }),
         };
         // Connected accounts add their own tools; without a connection they simply don't exist.
