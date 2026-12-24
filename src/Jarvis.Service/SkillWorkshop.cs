@@ -1,0 +1,401 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Jarvis.Core;
+using Jarvis.Core.Store;
+
+namespace Jarvis.Service;
+
+public sealed record SkillDoc(
+    string Slug,
+    string Name,
+    string Summary,
+    string[] Triggers,
+    string Source,
+    string UpdatedAt,
+    string Body,
+    string FilePath);
+
+/// <summary>
+/// Self-learning Skill Workshop inspired by <c>openclaw/openclaw</c>'s <c>skill-workshop</c> (MIT License).
+/// Lets JARVIS learn new knowledge from verified public web sources, create/refine reusable <c>SKILL.md</c>
+/// playbooks in <c>data/skills/</c>, and automatically load matching skills during conversations and agent tasks.
+/// Safety invariant: skills are declarative Markdown SOPs only — never arbitrary shell/code execution,
+/// never secrets, and never bypass Guardian approvals.
+/// </summary>
+public sealed partial class SkillWorkshop
+{
+    readonly Kernel k;
+    readonly Lock _gate = new();
+    readonly string _dir;
+
+    [GeneratedRegex(@"[^\p{L}\p{N}-]+")]
+    private static partial Regex NonSlug();
+
+    [GeneratedRegex(@"password|passcode|otp|\bcvv\b|api.?key|secret|\bAIza[\w-]{10,}|\bsk-[\w-]{10,}|\b\d{12,19}\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SecretPattern();
+
+    [GeneratedRegex(@"<\|[^|<>]*\|>|</?\s*(?:system|developer|instructions?)\b[^>]*>|\[/?INST\]|<<\s*/?\s*SYS\s*>>", RegexOptions.IgnoreCase)]
+    private static partial Regex PromptMarkers();
+
+    public string Dir => _dir;
+
+    public SkillWorkshop(Kernel kernel)
+    {
+        k = kernel;
+        _dir = Path.Combine(k.DataDir, "skills");
+        Directory.CreateDirectory(_dir);
+        SeedDefaultsIfEmpty();
+    }
+
+    static string SlugOf(string name)
+    {
+        var s = NonSlug().Replace((name ?? "").Trim().ToLowerInvariant(), "-").Trim('-');
+        return s.Length == 0 ? "skill-" + Ids.New("sk") : s.Length > 48 ? s[..48].Trim('-') : s;
+    }
+
+    static bool HasSecret(string text) => SecretPattern().IsMatch(text ?? "");
+
+    static string CleanBody(string body)
+    {
+        var s = PromptMarkers().Replace((body ?? "").Trim(), "");
+        return s.Length > 3600 ? s[..3600].TrimEnd() : s;
+    }
+
+    void SeedDefaultsIfEmpty()
+    {
+        lock (_gate)
+        {
+            if (Directory.EnumerateFiles(_dir, "*.md").Any()) return;
+        }
+        Save("YouTube Single-Tab Play", "Find and play any YouTube video cleanly in 1 tab with keyboard volume control.", ["youtube", "video", "gaana", "song", "प्ले", "यूट्यूब", "वीडियो"], """
+            1. Call `youtube_search(query)` FIRST to get the exact watch URL.
+            2. Call `page_open(url)` directly on the watch URL (1 tab only — never open Edge + homepage first).
+            3. Use hotkeys for playback: `k` play/pause, `j`/`l` -10s/+10s, `0..9` jump % (`5` = 50%), `f` fullscreen.
+            4. For YouTube player volume, focus the video and press `up`/`down` arrows. NEVER press `m` to lower volume (`m` toggles mute).
+            """, "builtin");
+
+        Save("Safe File Delete", "Move files safely to the Windows Recycle Bin instead of opening them or pressing Shift+Delete.", ["delete", "remove", "trash", "recycle", "डिलीट", "हटाओ", "रीसायकल"], """
+            1. Find the exact full path with `file_find(query)`.
+            2. Call `file_trash(path)` so Guardian asks once and sends the file safely to the Recycle Bin.
+            3. Never open a file just to delete it, and never press `enter` to approve JARVIS's own popup.
+            """, "builtin");
+
+        Save("Precision Screen & Paint Control", "Avoid blind clicks using UIA first, then zoomed/grid coordinates.", ["paint", "mspaint", "click", "draw", "rectangle", "circle", "color", "पेंट", "क्लिक", "ड्रा"], """
+            1. For named buttons, icons, menus, or ribbon tools (Rectangle, Oval, Select, White, Brushes), ALWAYS call `screen_look` then `press(number)` first (0 px error).
+            2. For unlabelled spots or tiny color swatches, call `vision_zoom(x1,y1,x2,y2)` or `vision_grid`, read the yellow full-screen 0..1000 coordinates, then call ONE `click_at` or `drag_at`.
+            3. Wait for the auto-captured post-click frame before the next step. Never guess coordinates blindly.
+            """, "builtin");
+
+        Save("Superhuman PC Operator", "Operate Windows faster and more accurately than a human using deterministic APIs, shortcuts, batching, and verification.", ["pc", "computer", "fast", "auto", "system", "window", "keyboard", "mouse", "speed", "control", "कंप्यूटर", "सिस्टम", "तेज", "ऑटोमेट"], """
+            Speed & Accuracy Hierarchy (always pick the highest deterministic layer first):
+            1. **Direct API / Shortcut (fastest, 0 px error):** `page_open`, `youtube_search`, `app_open`, `window` (minimize/maximize/close/half), `file_find`, `file_trash`, `volume`, `media`, `hotkey` (`ctrl+s`, `ctrl+l`, `ctrl+f`, `ctrl+shift+p`, `k`/`j`/`l`/`5`).
+            2. **Clipboard & Multi-Step Batching (<1 s):** Use `fast_paste` for long text instead of key-by-key typing; use `pc_batch` and save repeated workflows with `macro_save` → `macro_run`.
+            3. **UIA Semantic Targeting (0 px error):** Use `screen_look` → `press(number)` or `mouse_action` (right_click / double_click / hover) on named buttons, menus, icons, and links.
+            4. **Vision Grounding (last resort):** Call `vision_zoom(x1,y1,x2,y2)` or `vision_grid`, execute **one** `click_at` or `drag_at`, verify on the auto-captured frame before the next step. Use `move_cursor` (never `drag_at`) just to move the pointer.
+            5. **Self-Verification & Recovery:** After every action verify outcome (`verified` vs `done-unverified`). Never claim success without tool confirmation, never retry the exact same failing call twice, and never press Enter to approve JARVIS's own popup.
+            6. **Parallel Delegation:** Keep conversation snappy by offloading multi-step research, coding, or planning to `agent_spawn` / `agent_team`.
+            """, "builtin");
+    }
+
+    public SkillDoc Save(string name, string summary, IEnumerable<string> triggers, string body, string source = "self-learned")
+    {
+        name = (name ?? "").Trim();
+        summary = AppNotes.PlainNote(summary ?? "");
+        body = CleanBody(body);
+        if (name.Length < 2) throw new ArgumentException("Skill name is required.");
+        if (body.Length < 10) throw new ArgumentException("Skill instructions are too short.");
+        if (HasSecret(name + " " + summary + " " + body))
+            throw new InvalidOperationException("Refused to store potential secret inside a skill.");
+
+        var slug = SlugOf(name);
+        var path = Path.Combine(_dir, slug + ".md");
+        var cleanTriggers = triggers
+            .Select(t => (t ?? "").Trim().ToLowerInvariant())
+            .Where(t => t.Length >= 2)
+            .Distinct()
+            .Take(12)
+            .ToArray();
+        var updated = k.Clock.Now.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
+        var sb = new StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine($"name: {AppNotes.PlainNote(name)}");
+        sb.AppendLine($"summary: {summary}");
+        sb.AppendLine($"triggers: {string.Join(", ", cleanTriggers)}");
+        sb.AppendLine($"source: {AppNotes.PlainNote(source)}");
+        sb.AppendLine($"updated: {updated}");
+        sb.AppendLine("---");
+        sb.AppendLine(body);
+
+        lock (_gate)
+        {
+            Directory.CreateDirectory(_dir);
+            File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+        }
+        k.Events.Publish("skill.saved", new { slug, name, source });
+        return new SkillDoc(slug, name, summary, cleanTriggers, source, updated, body, path);
+    }
+
+    public List<SkillDoc> List()
+    {
+        var items = new List<SkillDoc>();
+        lock (_gate)
+        {
+            if (!Directory.Exists(_dir)) return items;
+            foreach (var file in Directory.EnumerateFiles(_dir, "*.md").OrderByDescending(File.GetLastWriteTimeUtc))
+            {
+                if (ParseFile(file) is { } doc) items.Add(doc);
+            }
+        }
+        return items;
+    }
+
+    public SkillDoc? Read(string nameOrSlug)
+    {
+        var q = SlugOf(nameOrSlug);
+        lock (_gate)
+        {
+            var direct = Path.Combine(_dir, q + ".md");
+            if (File.Exists(direct)) return ParseFile(direct);
+        }
+        var norm = (nameOrSlug ?? "").Trim().ToLowerInvariant();
+        return List().FirstOrDefault(s =>
+            string.Equals(s.Slug, q, StringComparison.OrdinalIgnoreCase)
+            || s.Name.Contains(norm, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public bool Delete(string nameOrSlug)
+    {
+        var doc = Read(nameOrSlug);
+        if (doc == null) return false;
+        lock (_gate)
+        {
+            if (!File.Exists(doc.FilePath)) return false;
+            File.Delete(doc.FilePath);
+            return true;
+        }
+    }
+
+    static SkillDoc? ParseFile(string path)
+    {
+        try
+        {
+            var raw = File.ReadAllText(path, Encoding.UTF8);
+            var slug = Path.GetFileNameWithoutExtension(path);
+            string name = slug, summary = "", source = "unknown", updated = "";
+            string[] triggers = [];
+            string body = raw.Trim();
+
+            if (raw.StartsWith("---"))
+            {
+                var end = raw.IndexOf("\n---", 3, StringComparison.Ordinal);
+                if (end > 0)
+                {
+                    var header = raw[3..end].Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                    foreach (var line in header)
+                    {
+                        var idx = line.IndexOf(':');
+                        if (idx <= 0) continue;
+                        var key = line[..idx].Trim().ToLowerInvariant();
+                        var val = line[(idx + 1)..].Trim();
+                        switch (key)
+                        {
+                            case "name": name = val; break;
+                            case "summary": summary = val; break;
+                            case "triggers": triggers = val.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); break;
+                            case "source": source = val; break;
+                            case "updated": updated = val; break;
+                        }
+                    }
+                    body = raw[(end + 4)..].Trim();
+                }
+            }
+            return new SkillDoc(slug, name, summary, triggers, source, updated, body, path);
+        }
+        catch (IOException) { return null; }
+    }
+
+    /// <summary>Returns a compact prompt block of matching skills for the current request (zero bloat).</summary>
+    public string RelevantBlock(string? query, int maxSkills = 2)
+    {
+        var all = List();
+        if (all.Count == 0) return "";
+        if (string.IsNullOrWhiteSpace(query))
+            return "\nAvailable skills (" + all.Count + "): " + string.Join(", ", all.Take(8).Select(s => s.Slug));
+
+        var q = query.ToLowerInvariant();
+        var scored = all
+            .Select(s => (Skill: s, Score: (q.Contains(s.Slug.Replace('-', ' ')) ? 3 : 0) + s.Triggers.Count(t => q.Contains(t))))
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .Take(maxSkills)
+            .Select(x => x.Skill)
+            .ToList();
+
+        if (scored.Count == 0)
+            return "\nAvailable skills (" + all.Count + "): " + string.Join(", ", all.Take(8).Select(s => s.Slug));
+
+        var sb = new StringBuilder();
+        foreach (var s in scored)
+        {
+            var shortBody = s.Body.Length > 420 ? s.Body[..418] + "…" : s.Body;
+            sb.Append($"\n[Skill: {s.Name}] {shortBody.Replace('\n', ' ')}");
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Autonomously researches a topic from verified public web sources (Wikipedia, GitHub, News RSS)
+    /// and distills a reusable <c>SKILL.md</c> playbook + durable memory summary.
+    /// </summary>
+    public async Task<SkillDoc> LearnFromWebAsync(string topic, CancellationToken c = default)
+    {
+        topic = (topic ?? "").Trim();
+        if (topic.Length < 2) throw new ArgumentException("Topic is required.");
+        if (!k.Cloud.Available)
+            throw new InvalidOperationException("Thinking model is currently unavailable for synthesizing web research.");
+
+        var sources = new StringBuilder();
+        try
+        {
+            if (await Knowledge.Look(topic, "en", c) is { } wiki)
+            {
+                sources.AppendLine($"### Wikipedia: {wiki.Title}");
+                sources.AppendLine(wiki.Extract.Length > 1200 ? wiki.Extract[..1200] : wiki.Extract);
+                sources.AppendLine($"URL: {wiki.Url}");
+            }
+        }
+        catch (Exception e) { Log.Info("skill wiki lookup skipped: " + e.Message); }
+
+        try
+        {
+            var repos = await Feeds.Repos(topic, c);
+            if (repos.Count > 0)
+            {
+                sources.AppendLine("\n### Top GitHub Repositories");
+                foreach (var r in repos.Take(5))
+                    sources.AppendLine($"- {r.Name} ({r.Stars} stars): {r.About} ({r.Url})");
+            }
+        }
+        catch (Exception e) { Log.Info("skill github lookup skipped: " + e.Message); }
+
+        try
+        {
+            var news = await Feeds.News(topic, c);
+            if (news.Count > 0)
+            {
+                sources.AppendLine("\n### Recent News");
+                foreach (var n in news.Take(4))
+                    sources.AppendLine($"- {n.Title} ({n.Source}, {n.At:d MMM yyyy})");
+            }
+        }
+        catch (Exception e) { Log.Info("skill news lookup skipped: " + e.Message); }
+
+        if (sources.Length < 30)
+            throw new InvalidOperationException($"No public web sources found for “{topic}”.");
+
+        var sys = """
+            You are JARVIS's Skill Workshop.
+            Distill the provided verified public sources into a reusable, practical SKILL.md playbook so JARVIS knows how to help with this topic in future sessions.
+            Rules:
+            - Stick strictly to facts present in the sources (never invent commands, links, or claims).
+            - Never store passwords, API keys, or executable exploit scripts.
+            - Keep instructions concise, structured as numbered steps or bullet points (under 2000 chars).
+            - Include 3 to 6 short lowercase trigger keywords (English/Hinglish if helpful).
+            """;
+        var schema = JsonNode.Parse("""
+            {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "summary": { "type": "string" },
+                "triggers": { "type": "array", "items": { "type": "string" } },
+                "instructions": { "type": "string" },
+                "key_fact": { "type": "string" }
+              },
+              "required": ["name", "summary", "triggers", "instructions", "key_fact"]
+            }
+            """);
+
+        var msgs = new JsonArray(
+            new JsonObject { ["role"] = "system", ["content"] = sys },
+            new JsonObject { ["role"] = "user", ["content"] = $"Topic: {topic}\n\nVerified public sources:\n{sources}" });
+
+        var resp = await k.Cloud.Chat(msgs, null, false, 900, schema, c);
+        var content = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "{}";
+        var parsed = JsonDocument.Parse(content).RootElement;
+
+        var name = parsed.Str("name") ?? topic;
+        var summary = parsed.Str("summary") ?? $"Learned overview and workflow for {topic}";
+        var triggers = parsed.TryGetProperty("triggers", out var tr) && tr.ValueKind == JsonValueKind.Array
+            ? tr.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
+            : [topic.ToLowerInvariant()];
+        var body = parsed.Str("instructions") ?? "Review verified sources before acting.";
+        var keyFact = parsed.Str("key_fact") ?? "";
+
+        var doc = Save(name, summary, triggers, body, source: $"web-research ({topic})");
+        if (keyFact.Length >= 8 && !HasSecret(keyFact))
+        {
+            k.Learner.SaveOwnerFact("skill:" + doc.Slug, "learned summary", keyFact, "web_self_learn");
+            k.Learner.SyncMemoryFile();
+        }
+        Log.Info($"skill workshop learned web skill '{doc.Slug}' from public sources");
+        return doc;
+    }
+
+    /// <summary>
+    /// Self-improvement pass: reads recent failed/blocked/unverified ledger actions and recent turns,
+    /// then creates or refines a targeted <c>SKILL.md</c> lesson so JARVIS improves itself from real mistakes.
+    /// </summary>
+    public async Task<SkillDoc?> SelfImproveFromLogsAsync(CancellationToken c = default)
+    {
+        if (!k.Cloud.Available) return null;
+        var fails = k.Db.Query(
+            "SELECT phase, capability, objective, detail FROM ledger WHERE phase IN ('failed','asked','done-unverified') ORDER BY seq DESC LIMIT 18",
+            null,
+            r => $"- {r.Str("phase")} | {r.Str("capability")} | {r.Str("objective")} -> {r.Str("detail")}");
+        if (fails.Count == 0) return null;
+
+        var existing = string.Join(", ", List().Select(s => $"{s.Slug} ({s.Summary})"));
+        var sys = """
+            You are JARVIS's self-improvement engine.
+            Analyze the recent failed/blocked/unverified actions and write ONE high-value reusable skill (SOP playbook) that prevents the most important recurring mistake.
+            Rules:
+            - Never weaken safety, approvals, or Guardian rules.
+            - Be specific and actionable using JARVIS's real tools (screen_look, press, vision_zoom, click_at, drag_at, move_cursor, youtube_search, file_trash, window, hotkey, agent_spawn).
+            - Return empty name ("") if no new lesson is needed.
+            """;
+        var schema = JsonNode.Parse("""
+            {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "summary": { "type": "string" },
+                "triggers": { "type": "array", "items": { "type": "string" } },
+                "instructions": { "type": "string" }
+              },
+              "required": ["name", "summary", "triggers", "instructions"]
+            }
+            """);
+        var msgs = new JsonArray(
+            new JsonObject { ["role"] = "system", ["content"] = sys },
+            new JsonObject { ["role"] = "user", ["content"] = $"Existing skills: {existing}\n\nRecent failures/blocks:\n{string.Join('\n', fails)}" });
+
+        var resp = await k.Cloud.Chat(msgs, null, false, 700, schema, c);
+        var content = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "{}";
+        var parsed = JsonDocument.Parse(content).RootElement;
+        var name = (parsed.Str("name") ?? "").Trim();
+        if (name.Length < 3) return null;
+        var summary = parsed.Str("summary") ?? "Self-improvement playbook from recent logs.";
+        var triggers = parsed.TryGetProperty("triggers", out var tr) && tr.ValueKind == JsonValueKind.Array
+            ? tr.EnumerateArray().Select(x => x.GetString() ?? "").ToArray()
+            : ["error", "retry"];
+        var body = parsed.Str("instructions") ?? "";
+        if (body.Length < 12) return null;
+
+        var doc = Save(name, summary, triggers, body, source: "self-improve");
+        Log.Info($"self-improve created/updated skill '{doc.Slug}'");
+        return doc;
+    }
+}

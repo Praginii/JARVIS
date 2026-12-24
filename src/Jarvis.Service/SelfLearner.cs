@@ -28,9 +28,9 @@ public sealed partial class SelfLearner(Kernel k)
     [GeneratedRegex(@"(?:yaad\s+rakh(?:o|na|iye|lena)|remember(?:\s+that)?|याद\s+रख(?:ो|ना|िए|लेना)|हमेशा\s+के\s+लिए\s+याद\s+रख(?:ो|ना|िए))", RegexOptions.IgnoreCase)]
     private static partial Regex RememberPhrase();
 
-    public string MemoryFile => Path.Combine(Paths.Data, "MEMORY.md");
-    public string SoulFile => Path.Combine(Paths.Data, "SOUL.md");
-    public string DailyDir => Path.Combine(Paths.Data, "memory");
+    public string MemoryFile => Path.Combine(k.DataDir, "MEMORY.md");
+    public string SoulFile => Path.Combine(k.DataDir, "SOUL.md");
+    public string DailyDir => Path.Combine(k.DataDir, "memory");
     public string DailyFile(DateTimeOffset now) => Path.Combine(DailyDir, $"{now.LocalDateTime:yyyy-MM-dd}.md");
 
     static bool IsSecret(string text) => SecretPattern().IsMatch(text ?? "");
@@ -155,7 +155,7 @@ public sealed partial class SelfLearner(Kernel k)
             }
             lock (_fileGate)
             {
-                Directory.CreateDirectory(Paths.Data);
+                Directory.CreateDirectory(k.DataDir);
                 File.WriteAllText(MemoryFile, sb.ToString(), Encoding.UTF8);
             }
         }
@@ -343,6 +343,8 @@ public sealed partial class SelfLearner(Kernel k)
             _lastReflectedTurn = lastId;
             Interlocked.Exchange(ref _sinceReflect, 0);
             SyncMemoryFile();
+            if (fails.Count >= 3)
+                try { await k.Skills.SelfImproveFromLogsAsync(c); } catch (Exception e) { Log.Info("self-improve skipped: " + e.Message); }
             Log.Info($"self-learn distilled {factsAdded} facts, {notesAdded} app notes (up to turn {lastId})");
             return (factsAdded, notesAdded);
         }

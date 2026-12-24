@@ -28,6 +28,7 @@ public interface IVoice
 public sealed class Kernel : IDisposable
 {
     public IClock Clock { get; }
+    public string DataDir { get; }
     public Db Db { get; }
     public EventLog Events { get; }
     public Settings Settings { get; }
@@ -47,7 +48,7 @@ public sealed class Kernel : IDisposable
     public HandsService Hands { get; }
     public Eyes Eyes { get; } = new();
     public PipeServer Pipe { get; }
-    public Assistant Assistant { get; } public Explainer Explainer { get; } public SelfLearner Learner { get; } public AgentHub Agents { get; }
+    public Assistant Assistant { get; } public Explainer Explainer { get; } public SelfLearner Learner { get; } public SkillWorkshop Skills { get; } public AgentHub Agents { get; }
     public IVoice? Voice { get; set; }
     public Chats Chats { get; }
     public Workflows Workflows { get; }
@@ -69,12 +70,12 @@ public sealed class Kernel : IDisposable
 
     public Kernel(string data, IClock? clock = null, Func<Kernel, IEnumerable<IMind>>? minds = null)
     {
-        Clock = clock ?? new SystemClock(); Started = Clock.Now; Paths.Data = data; Directory.CreateDirectory(data);
+        Clock = clock ?? new SystemClock(); Started = Clock.Now; DataDir = data; Paths.Data = data; Directory.CreateDirectory(data);
         Db = new(Path.Combine(data, "jarvis.db")); Events = new(Db, Clock); Settings = new(Db, Clock); Memory = new(Db, Events, Clock); Work = new(Db, Events, Memory, Clock); Guardian = new(Db, Events, Settings, Clock);
         Briefer = new(Settings, Db, Clock); Attention = new(Db, Settings, Clock); Keeper = new(Settings, Attention, Clock); Predictor = new(Memory); Secrets = new(Path.Combine(data, "secrets")); Usage = new(Db, Settings, Clock);
         if (Settings.Get("models.folder") is { Length: > 0 } models && Directory.Exists(models)) Paths.Models = models; Cloud = new(Settings, Secrets, Usage); Local = new(Settings); Local.Loading += () => { if (Clock.Now < TalkingUntil) Core("step", "Loading the local model"); }; Cortex = new(minds?.Invoke(this) ?? [Local, Cloud], Settings, Usage);
         Pipe = new(Handle); Pipe.Failed += (w, e) => Log.Error("pipe " + w, e); Events.Failed += (w, e) => Log.Error("event " + w, e);
-        Hands = new(new PipePointer(Pipe)); Assistant = new(this); Explainer = new(this); Chats = new(this); Workflows = new(this); Macros = new(this); Automations = new(this); Reminders = new(this); Learner = new(this); Agents = new(this); MoreTools.AddRange(Chats.Tools());
+        Hands = new(new PipePointer(Pipe)); Assistant = new(this); Explainer = new(this); Chats = new(this); Workflows = new(this); Macros = new(this); Automations = new(this); Reminders = new(this); Learner = new(this); Skills = new(this); Agents = new(this); MoreTools.AddRange(Chats.Tools());
     }
 
     sealed class PipePointer(PipeServer pipe) : IPointer

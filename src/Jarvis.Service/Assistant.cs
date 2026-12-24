@@ -396,6 +396,8 @@ public sealed partial class Assistant(Kernel k)
         var s = new System.Text.StringBuilder($"[Now: {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}, {TimeZoneInfo.Local.StandardName}. Answer in {(replyLang == "hi" ? "Hindi, in Devanagari script" : replyLang == "hinglish" ? "Hinglish, in Latin letters" : "English")}.");
         var ownerFacts = k.Learner.CompactFacts(8);
         if (ownerFacts.Length > 0) s.Append(" Remembered owner facts: ").Append(ownerFacts).Append('.');
+        var skillHints = k.Skills.RelevantBlock(text, 2);
+        if (skillHints.Length > 0) s.Append(skillHints.Replace('\n', ' '));
         if (CloudMind.Away(k.Settings)) return s.Append("]\n").ToString();
         lock (_did) { var d = _did.Where(x => now - x.At < TimeSpan.FromMinutes(30)).TakeLast(5).ToList(); if (d.Count > 0) s.Append(" Just done: " + string.Join("; ", d.Select(x => x.What)) + "."); }
         // Only what the owner said or confirmed. Anything learned from outside has to be looked up, where it is marked as such.

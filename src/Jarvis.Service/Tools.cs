@@ -44,7 +44,7 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_trash" => "Moving file to Recycle Bin", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
@@ -333,6 +333,34 @@ public static class Tools
                 Task.FromResult(k.Agents.Stop(Need(e, "id")) ? "Cancelled agent." : "No running agent with that id.")),
             new("agent_note", "Send a follow-up note/instruction to a running background agent (OpenClaw sessions_send style).", Obj(new { id = S("agent job id"), note = S("instruction") }, "id", "note"), (e, _) =>
                 Task.FromResult(k.Agents.SendNote(Need(e, "id"), Need(e, "note")) ? "Note delivered to agent inbox." : "No running agent with that id.")),
+            new("skill_list", "List all reusable skills (builtin, self-created, and web-learned SKILL.md playbooks).", Obj(new { }), (_, _) =>
+            {
+                var list = k.Skills.List();
+                return Task.FromResult(list.Count == 0 ? "No skills saved yet." : Json.Write(list.Select(s => new { s.Slug, s.Name, s.Summary, s.Triggers, s.Source, s.UpdatedAt })));
+            }),
+            new("skill_read", "Read the full step-by-step SOP instructions of a saved skill.", Obj(new { name = S("skill name or slug") }, "name"), (e, _) =>
+            {
+                var doc = k.Skills.Read(Need(e, "name"));
+                return Task.FromResult(doc == null ? "Skill not found." : $"# {doc.Name} ({doc.Slug})\nSource: {doc.Source}\nTriggers: {string.Join(", ", doc.Triggers)}\n\n{doc.Body}");
+            }),
+            new("skill_create", "Create or update a reusable SKILL.md playbook so JARVIS gets better at recurring tasks.", Obj(new { name = S("short skill title"), summary = S("one-line purpose"), triggers = S("comma-separated keywords"), instructions = S("numbered step-by-step playbook") }, "name", "summary", "triggers", "instructions"), (e, _) =>
+            {
+                var tr = Need(e, "triggers").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var doc = k.Skills.Save(Need(e, "name"), Need(e, "summary"), tr, Need(e, "instructions"), source: "self-created");
+                return Task.FromResult($"Saved skill `{doc.Slug}` to {doc.FilePath}.");
+            }),
+            new("skill_learn_web", "Autonomously research a topic from verified public web sources (Wikipedia, GitHub, News RSS) and build a new reusable SKILL.md playbook + memory summary.", Obj(new { topic = S("topic or technology to learn") }, "topic"), async (e, c) =>
+            {
+                var doc = await k.Skills.LearnFromWebAsync(Need(e, "topic"), c);
+                return $"Learned new skill `{doc.Slug}` ({doc.Name}): {doc.Summary}\nSaved to: {doc.FilePath}";
+            }),
+            new("skill_delete", "Delete a saved skill playbook by name or slug.", Obj(new { name = S("skill name or slug") }, "name"), (e, _) =>
+                Task.FromResult(k.Skills.Delete(Need(e, "name")) ? "Deleted skill." : "Skill not found.")),
+            new("self_improve", "Analyze recent failed/blocked/unverified ledger actions and create or refine a targeted SKILL.md playbook so JARVIS stops repeating mistakes.", Obj(new { }), async (_, c) =>
+            {
+                var doc = await k.Skills.SelfImproveFromLogsAsync(c);
+                return doc == null ? "No new self-improvement lesson was needed right now." : $"Created/updated self-improvement skill `{doc.Slug}`: {doc.Summary}";
+            }),
             new("file_trash", "Safely move ONE file to the Windows Recycle Bin (never permanent delete). Always asks the owner for confirmation via Guardian. Use this instead of opening the file or pressing Delete in Explorer.", Obj(new { path = S("full path to the file") }, "path"), (e, c) =>
             {
                 var p = Path.GetFullPath(Need(e, "path"));
