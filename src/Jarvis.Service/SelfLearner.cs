@@ -250,7 +250,7 @@ public sealed partial class SelfLearner(Kernel k)
                 Read the transcript and failed actions, then extract ONLY durable, genuinely useful items to remember permanently.
                 Rules:
                 - NEVER store passwords, OTPs, API keys, card numbers, or temporary chit-chat.
-                - facts: owner preferences (like reply language, name, habits, recurring apps/websites), max 5 concise items.
+                - facts: owner preferences (like reply language using key 'reply language', name, habits, recurring apps/websites), max 5 concise items.
                 - app_notes: short actionable lesson for a specific app (like 'mspaint', 'chrome', 'msedge', 'code') based on mistakes or owner corrections, max 3 items.
                 - If nothing durable should be learned, return empty arrays.
                 """;

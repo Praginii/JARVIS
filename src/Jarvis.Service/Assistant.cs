@@ -461,11 +461,19 @@ public sealed class Run
     /// Look-before-click state inspired by <c>walidboulanouar/freefall</c> (MIT License).
     /// Prevents blind <c>click_at</c>/<c>drag_at</c> guesses when the model has not inspected a fresh labeled grid/zoom frame.
     /// </summary>
-    public DateTime VisionAt; public nint VisionWindow; public int BlindMisses;
+    public DateTime VisionAt; public nint VisionWindow; public int BlindMisses; public long LastPointerActionTick;
     public void MarkVision(nint h) { VisionAt = DateTime.UtcNow; VisionWindow = h; BlindMisses = 0; }
     public bool HasFreshVision(nint currentWin, int maxAgeSeconds = 25) =>
         VisionAt != default && VisionWindow == currentWin && DateTime.UtcNow - VisionAt < TimeSpan.FromSeconds(maxAgeSeconds);
     public void ResetVision() { VisionAt = default; VisionWindow = 0; BlindMisses = 0; }
+    /// <summary>Atomic single-step lock preventing parallel same-millisecond click bursts from Gemini Live.</summary>
+    public bool TryBeginPointerAction(int cooldownMs = 900)
+    {
+        var now = Environment.TickCount64;
+        var prev = Interlocked.Read(ref LastPointerActionTick);
+        if (prev != 0 && now - prev < cooldownMs) return false;
+        return Interlocked.CompareExchange(ref LastPointerActionTick, now, prev) == prev;
+    }
     /// <summary>Something other than the window in front was read, such as a page or a mail, so nothing may be pressed on the strength of it.</summary>
     public bool Foreign; public int Presses;
     public bool Tainted, Private; public int Verified, Failed; public string? Why; readonly HashSet<string> _given = new(StringComparer.OrdinalIgnoreCase);

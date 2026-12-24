@@ -270,9 +270,15 @@ public static class Tools
                 int x = (int)(e.Num("x") ?? -1), y = (int)(e.Num("y") ?? -1);
                 return await Act("input.move", new { x, y }, $"Move cursor to ({x},{y})", t => k.Hands.MoveCursor(x, y, t), c);
             }),
-            new("click_at", "Move the real mouse cursor and click at normalized 0..1000 coordinates of the primary screen (0,0 = top-left, 1000,1000 = bottom-right). Blind clicking is BLOCKED in code: you must have inspected a fresh vision_grid or vision_zoom frame for the active window first. Prefer screen_look + press for labelled controls (0 px error).", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
+            new("click_at", "Move the real mouse cursor and click ONE point at normalized 0..1000 coordinates (0,0 = top-left, 1000,1000 = bottom-right). NEVER emit multiple click_at calls in parallel — click once, inspect the fresh post-click screenshot that JARVIS automatically sends back, then decide the next step. Prefer screen_look + press for labelled controls (0 px error).", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
             {
-                var x = (int)(e.Num("x") ?? -1); var y = (int)(e.Num("y") ?? -1);
+                if (e.Num("x") is not { } rx || e.Num("y") is not { } ry)
+                    return "NOT DONE. Both x and y (0..1000) are required for click_at.";
+                int x = (int)rx, y = (int)ry;
+                if (x is < 0 or > 1000 || y is < 0 or > 1000)
+                    return "NOT DONE. Coordinates must be between 0 and 1000.";
+                if (!run.TryBeginPointerAction(850))
+                    return "NOT DONE. Only ONE click/drag per step — wait for the previous click's fresh screen capture before calling click_at again.";
                 var activeWin = Desk.Working();
                 var activeHandle = activeWin?.Handle ?? 0;
                 if (!run.HasFreshVision(activeHandle))
@@ -288,16 +294,30 @@ public static class Tools
                 run.Presses++;
                 var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
                 var res = await Act("input.act", new { x, y, button = btn }, $"Click ({x},{y}) on screen", t => k.Hands.ClickAt(x, y, kind, cnt, t), c, named: okWord);
+                // Auto-verify: push a fresh labeled frame after every click so Gemini immediately sees the real result.
+                if (await Ocr.CaptureGridJpeg(1280, 0.75, c) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
+                {
+                    await convAfter.PushFrame(afterJpg, 2500);
+                    run.MarkVision(Desk.Working()?.Handle ?? activeHandle);
+                }
                 if (res.Contains("can't see that anything changed", StringComparison.OrdinalIgnoreCase))
                 {
                     if (++run.BlindMisses >= 2) { run.ResetVision(); res += " (Two clicks showed no change — inspect with screen_look or vision_zoom before clicking again.)"; }
                 }
                 else run.BlindMisses = 0;
-                return res;
+                return res + " Check the updated screen frame before your next action.";
             }),
-            new("drag_at", "Smoothly drag the real mouse cursor from (x1, y1) to (x2, y2) in 0..1000 primary-screen coordinates. Use this to draw rectangles/lines/shapes in Paint, move sliders, or drag items. Blind dragging is BLOCKED: call vision_grid or vision_zoom first.", Obj(new { x1 = new { type = "integer", description = "start x 0..1000" }, y1 = new { type = "integer", description = "start y 0..1000" }, x2 = new { type = "integer", description = "end x 0..1000" }, y2 = new { type = "integer", description = "end y 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "middle" } } }, "x1", "y1", "x2", "y2"), async (e, c) =>
+            new("drag_at", "Smoothly drag the real mouse cursor from (x1, y1) to (x2, y2) in 0..1000 primary-screen coordinates. Use this to draw rectangles/lines/shapes in Paint, move sliders, or drag items. Call ONLY ONE drag_at per step, and always provide all four integers x1, y1, x2, y2.", Obj(new { x1 = new { type = "integer", description = "start x 0..1000" }, y1 = new { type = "integer", description = "start y 0..1000" }, x2 = new { type = "integer", description = "end x 0..1000" }, y2 = new { type = "integer", description = "end y 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "middle" } } }, "x1", "y1", "x2", "y2"), async (e, c) =>
             {
-                int x1 = (int)(e.Num("x1") ?? -1), y1 = (int)(e.Num("y1") ?? -1), x2 = (int)(e.Num("x2") ?? -1), y2 = (int)(e.Num("y2") ?? -1);
+                double? rx1 = e.Num("x1") ?? e.Num("start_x") ?? e.Num("from_x"), ry1 = e.Num("y1") ?? e.Num("start_y") ?? e.Num("from_y");
+                double? rx2 = e.Num("x2") ?? e.Num("end_x") ?? e.Num("to_x"), ry2 = e.Num("y2") ?? e.Num("end_y") ?? e.Num("to_y");
+                if (rx1 is null || ry1 is null || rx2 is null || ry2 is null)
+                    return "NOT DONE. drag_at requires all four integer coordinates: x1, y1, x2, y2 (each 0..1000).";
+                int x1 = (int)rx1.Value, y1 = (int)ry1.Value, x2 = (int)rx2.Value, y2 = (int)ry2.Value;
+                if (x1 is < 0 or > 1000 || y1 is < 0 or > 1000 || x2 is < 0 or > 1000 || y2 is < 0 or > 1000)
+                    return "NOT DONE. All drag coordinates (x1, y1, x2, y2) must be between 0 and 1000.";
+                if (!run.TryBeginPointerAction(850))
+                    return "NOT DONE. Only ONE click/drag per step — wait for the previous action's fresh screen capture before calling drag_at again.";
                 var activeWin = Desk.Working();
                 var activeHandle = activeWin?.Handle ?? 0;
                 if (!run.HasFreshVision(activeHandle))
@@ -310,7 +330,13 @@ public static class Tools
                 var btn = e.Str("button") ?? "left";
                 run.Presses++;
                 var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
-                return await Act("input.act", new { x1, y1, x2, y2, button = btn }, $"Drag ({x1},{y1}) to ({x2},{y2})", t => k.Hands.DragAt(x1, y1, x2, y2, btn, t), c, named: okWord);
+                var res = await Act("input.act", new { x1, y1, x2, y2, button = btn }, $"Drag ({x1},{y1}) to ({x2},{y2})", t => k.Hands.DragAt(x1, y1, x2, y2, btn, t), c, named: okWord);
+                if (await Ocr.CaptureGridJpeg(1280, 0.75, c) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
+                {
+                    await convAfter.PushFrame(afterJpg, 2500);
+                    run.MarkVision(Desk.Working()?.Handle ?? activeHandle);
+                }
+                return res + " Check the updated screen frame before your next action.";
             }),
             new("mouse_action", "Perform right_click, double_click, middle_click or hover on a numbered element from the latest screen_look (useful for context menus, opening files/folders, hover tooltips).", Obj(new { number = new { type = "integer", description = "from latest screen_look" }, action = new { type = "string", @enum = new[] { "right_click", "double_click", "middle_click", "hover" } } }, "number", "action"), async (e, c) =>
             {

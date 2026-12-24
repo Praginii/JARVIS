@@ -59,9 +59,12 @@ public static partial class AppNotes
     {
         if (string.IsNullOrWhiteSpace(app)) return null;
         var key = KeyOf(app);
+        Defaults.TryGetValue(key, out var def);
         var saved = settings.Get(Prefix + key, "");
-        if (!string.IsNullOrWhiteSpace(saved)) return PlainNote(saved);
-        return Defaults.TryGetValue(key, out var def) ? def : null;
+        var cleanSaved = string.IsNullOrWhiteSpace(saved) ? null : PlainNote(saved);
+        if (def != null && cleanSaved != null && !def.Contains(cleanSaved, StringComparison.OrdinalIgnoreCase))
+            return $"{def} Learned note: {cleanSaved}";
+        return cleanSaved ?? def;
     }
 
     public static Dictionary<string, string> List(Settings settings)
