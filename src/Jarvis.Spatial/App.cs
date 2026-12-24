@@ -74,7 +74,7 @@ public sealed partial class App : IDisposable
     static void StartCore()
     {
         var exe = Path.Combine(AppContext.BaseDirectory, "JarvisCore.exe"); if (!File.Exists(exe)) exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "JarvisCore.exe")); if (!File.Exists(exe) || Environment.GetEnvironmentVariable("JARVIS_NO_SPAWN") != null) return;
-        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe) }); Log.Info("started the core"); } catch (Exception e) { Log.Error("start core", e); }
+        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose(); Log.Info("started the core"); } catch (Exception e) { Log.Error("start core", e); }
     }
 
     async Task Hello()

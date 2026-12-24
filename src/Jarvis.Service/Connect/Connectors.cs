@@ -88,7 +88,7 @@ public sealed class Connectors : IDisposable
         new { id = "vidiq", name = "vidIQ", state = "unsupported", detail = "Not built. JARVIS has no vidIQ sign-in, so keyword scores and outliers from vidIQ are not available.", synced = (DateTimeOffset?)null, abilities = Array.Empty<object>() },
         new { id = "youtube-studio", name = "YouTube Studio", state = "limited", detail = "JARVIS reads public counts through the YouTube connection. Revenue and click-through are not read.", synced = (DateTimeOffset?)null, abilities = Array.Empty<object>() },
     ];
-    public T Get<T>() where T : Connector => All.OfType<T>().First();
+    public T Get<T>() where T : Connector => All.OfType<T>().FirstOrDefault() ?? throw new InvalidOperationException($"Connector {typeof(T).Name} is not registered.");
     public void Dispose() => _one.Dispose();
 }
 

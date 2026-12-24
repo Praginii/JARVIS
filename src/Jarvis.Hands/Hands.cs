@@ -254,13 +254,18 @@ public sealed partial class HandsService(IPointer? pointer = null)
         await Task.Delay(50, c); Win.SetCursorPos(home.X, home.Y); return true;
     }
 
-    /// <summary>Smoothly glides the real Windows cursor along an ease-in-out cubic curve. Yields immediately if the user takes over.</summary>
+    /// <summary>Smoothly glides the real Windows cursor along an ease-in-out cubic curve via SendInput (tagged INJECTED so Takeover ignores JARVIS's own motion).</summary>
     internal static async Task<bool> Glide(int toX, int toY, int maxMs, CancellationToken c)
     {
         Win.GetCursorPos(out var from);
         double dx = toX - from.X, dy = toY - from.Y;
         double dist = Math.Sqrt(dx * dx + dy * dy);
-        if (dist < 4) { Win.SetCursorPos(toX, toY); return true; }
+        static void MoveTo(int x, int y)
+        {
+            var inp = new Win.INPUT { Type = 0, M = Win.AbsMouse(x, y, 0x0001) };
+            if (!Win.SendMouse(inp)) Win.SetCursorPos(x, y);
+        }
+        if (dist < 4) { MoveTo(toX, toY); return true; }
         int duration = (int)Math.Clamp(80 + dist * 0.16, 90, Math.Max(90, maxMs));
         int steps = Math.Clamp(duration / 12, 6, 28);
         var delay = Math.Max(6, duration / steps);
@@ -277,18 +282,25 @@ public sealed partial class HandsService(IPointer? pointer = null)
             double e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;
             int nx = (int)Math.Round(from.X + dx * e);
             int ny = (int)Math.Round(from.Y + dy * e);
-            Win.SetCursorPos(nx, ny);
+            MoveTo(nx, ny);
             lastX = nx; lastY = ny;
             await Task.Delay(delay, c);
         }
-        Win.SetCursorPos(toX, toY);
+        MoveTo(toX, toY);
         return true;
     }
 
-    /// <summary>Watches for a moment for the window to answer a press.</summary>
+    /// <summary>Watches for a moment for the window to answer a press without hammering UIA on every tick.</summary>
     static async Task<bool> Reacted(nint window, string title, string before, int tries, CancellationToken c)
     {
-        for (int i = 0; i < tries; i++) { await Task.Delay(110, c); if (Win.Title(window) != title || Win.GetForegroundWindow() != window || Snapshot(window) != before) return true; }
+        for (int i = 0; i < tries; i++)
+        {
+            await Task.Delay(90, c);
+            if (Win.Title(window) != title || Win.GetForegroundWindow() != window) return true;
+            // Only walk the expensive UIA tree on sparse checkpoints (max 3 times) so clicks feel instant.
+            if (i == 2 || i == 5 || i == tries - 1)
+                if (Snapshot(window) != before) return true;
+        }
         return false;
     }
 

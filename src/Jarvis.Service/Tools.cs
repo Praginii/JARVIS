@@ -167,12 +167,12 @@ public static class Tools
                 var top = (int)Math.Clamp(e.Num("top") ?? 8, 1, 20);
                 return Task.FromResult(Json.Write(Sys.Snapshot(top)));
             }),
-            new("vision_grid", "Capture the live screen with a 10x10 normalized (0..1000) coordinate grid overlay and send it into the voice vision stream. Improves click_at(x, y) accuracy for buttons in canvas, PDF, web, or unlabelled apps.", Obj(new { }), async (_, c) =>
+            new("vision_grid", "Capture the live screen with a labeled 10x10 normalized (0..1000) coordinate grid overlay (numbers 100..900 on every edge, faint ticks every 50) and hold it in the voice vision stream for 3 seconds. Call this BEFORE click_at(x, y) for pixel-exact clicks on Paint, canvas, PDF, sliders, or unlabelled buttons.", Obj(new { }), async (_, c) =>
             {
-                var jpg = await Ocr.CaptureGridJpeg(1024, 0.72, c);
+                var jpg = await Ocr.CaptureGridJpeg(1280, 0.78, c);
                 if (jpg == null) return "Could not capture the screen right now.";
                 if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg);
-                return $"Grid frame ready ({jpg.Length / 1024} KB). Grid lines mark every 100 units from 100 to 900 horizontally and vertically (0,0 = top-left, 1000,1000 = bottom-right). Call click_at(x, y) with the exact coordinates.";
+                return $"Labeled grid frame ready ({jpg.Length / 1024} KB). Major lines are labeled 100..900 on every edge; faint sub-lines mark every 50 units (0,0 = top-left, 1000,1000 = bottom-right). Read the exact coordinates from the grid and call click_at(x, y).";
             }),
             new("macro_save", "Save a reusable fast desktop macro (up to 12 pc_batch steps) so it can be re-run in <1s with zero extra planning.", Obj(new { name = S("short macro name"), steps = new { type = "array", items = new { type = "object", properties = new { op = S("open|focus|hotkey|type|paste|scroll|wait|minimize|maximize|left|right|restore"), target = S("app, shortcut, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "name", "steps"), (e, _) =>
             {

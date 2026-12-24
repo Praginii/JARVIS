@@ -19,7 +19,7 @@ public sealed class Conversation : IVoice, IDisposable
 {
     readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly CpuStt _cpuAsr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
     Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1); readonly Timer _tick;
-    DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt; string _said = "", _heard = "", _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
+    DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt; volatile string _said = "", _heard = ""; string _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
     public Talk State { get; private set; } = Talk.Off; public string Provider => _live?.Open == true ? "gemini-live" : "local";
 
     public Conversation(Kernel kernel, IMic? mic = null, ISpeaker? speaker = null, string? endpoint = null)
@@ -48,7 +48,22 @@ public sealed class Conversation : IVoice, IDisposable
     // ------------------------------------------------------------ the microphone
 
     /// <summary>Opens the microphone only for the wake word, if the owner turned that on, or for a conversation.</summary>
-    public void Arm() { _wake = k.Settings.Flag("voice.wake"); try { if (_wake || _open && State is not (Talk.Off or Talk.Waiting)) Mic_(true); else Mic_(false); if (State is Talk.Off or Talk.Waiting) State = _wake ? Talk.Waiting : Talk.Off; } catch (Exception e) { Log.Error("wake", e); if (_wake) State = Talk.Waiting; } }
+    public void Arm()
+    {
+        var wake = k.Settings.Flag("voice.wake");
+        _wake = wake;
+        try
+        {
+            if (wake || _open && State is not (Talk.Off or Talk.Waiting)) Mic_(true);
+            else Mic_(false);
+            if (State is Talk.Off or Talk.Waiting) State = _wake ? Talk.Waiting : Talk.Off;
+        }
+        catch (Exception e)
+        {
+            Log.Error("wake", e);
+            if (_wake) State = Talk.Waiting;
+        }
+    }
 
     volatile bool _open; // the owner started a conversation. Without one, nothing JARVIS says by itself opens the microphone, however many things it says at once
     /// <summary>A USB or wireless microphone can drop out for a moment. If it should be open and isn't, it is opened again, at most every two seconds, so JARVIS never goes deaf without a word.</summary>
@@ -177,22 +192,28 @@ public sealed class Conversation : IVoice, IDisposable
         CancellationTokenSource? c; (int Tab, int Card)? at; lock (_tours) { c = _tour; at = _telling; _telling = null; } if (c != null && at is { } p) _ = Task.Delay(TimeSpan.FromSeconds(Math.Max(0, ahead - .25)), c.Token).ContinueWith(t => { if (!t.IsCanceled) k.Explainer.Point(p.Tab, p.Card); }, TaskScheduler.Default);
     }
 
-    public Task PushFrame(byte[] jpeg) => _live is { Open: true } l ? l.SendFrame(jpeg) : Task.CompletedTask;
+    public Task PushFrame(byte[] jpeg)
+    {
+        // Hold plain 1 fps vision frames for 3s so Gemini clearly reads the labeled coordinate grid before click_at.
+        Interlocked.Exchange(ref _gridHoldUntil, Environment.TickCount64 + 3000);
+        return _live is { Open: true } l ? l.SendFrame(jpeg) : Task.CompletedTask;
+    }
 
-    long _frameAt; ulong _frameHash; int _framing;
+    long _frameAt, _gridHoldUntil; ulong _frameHash; int _framing;
     void StreamScreen()
     {
         if (_live is not { Open: true } l || State is not (Talk.Listening or Talk.Speaking or Talk.Thinking)) return;
         if (k.Settings.Get("voice.vision", "true") == "false") return;
         if (k.Attention.Mode(k.Presence).Mode is not (Quiet.None or Quiet.Break)) return;
         var now = Environment.TickCount64;
+        if (now < Interlocked.Read(ref _gridHoldUntil)) return;
         if (now - _frameAt < 1000 || Interlocked.CompareExchange(ref _framing, 1, 0) != 0) return;
         _frameAt = now;
         _ = Task.Run(async () =>
         {
             try
             {
-                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 960, 0.55);
+                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 1024, 0.65);
                 if (cap is { } f && _live == l && l.Open) { _frameHash = f.Hash; await l.SendFrame(f.Jpeg); }
             }
             catch (Exception e) { Log.Info("screen vision skipped: " + e.Message); }
@@ -270,7 +291,7 @@ public sealed class Conversation : IVoice, IDisposable
 
     // ------------------------------------------------------------ Gemini Live
 
-    static readonly HashSet<string> LiveExcluded = ["bg_action", "vision_grid", "browser_cdp", "ai_cli_status", "macro_save", "macro_run", "macro_list", "macro_forget", "automation_list", "automation_set", "clipboard_read", "clipboard_write", "fast_paste", "pc_batch", "mouse_action"];
+    static readonly HashSet<string> LiveExcluded = ["bg_action", "browser_cdp", "ai_cli_status", "macro_save", "macro_run", "macro_list", "macro_forget", "automation_list", "automation_set", "clipboard_read", "clipboard_write", "fast_paste", "pc_batch", "mouse_action"];
 
     async Task Live()
     {
@@ -286,15 +307,15 @@ public sealed class Conversation : IVoice, IDisposable
                 var byName = tools.ToDictionary(t => t.Name); l.Run = async (n, a, c) => { _calling = true; if (_eye) return "JARVIS has already done this itself. Say nothing."; if (!byName.TryGetValue(n, out var t)) return "There is no such tool."; if (Tools.Acts(n) || n == "jarvis") for (int i = 0; i < 12 && _heard.Length == 0 && _asked && _run.Recent.Length < 4; i++) await Task.Delay(100, c); Agreed(); if (_yes is { } done && Tools.Acts(n)) return $"The owner said yes and JARVIS has already carried it out, so do not do it again: {(await done).Text} Tell them briefly."; k.Core("open", Tools.Doing(n)); try { return await t.Run(a, c); } finally { k.Core("close"); } };
                 l.Audio += s => { Settle(); if (_eye) return; if (_replying == false) { _replying = true; if (_heardAt != default) Took("first-sound", (DateTime.UtcNow - _heardAt).TotalMilliseconds); Set(Talk.Speaking); Reached(_out.Queued); } _out.Play(s); };
                 l.Interrupted += () => { Pause(); _out.Cut(); _replying = false; _said = ""; Set(Talk.Listening); };
-                l.Heard += t => { if (_heard.Length == 0) { if (_tour != null && !_calling && t.Trim().Length > 1) Pause();  _yes = null; _run.Foreign = false; _run.Presses = 0; _acts = _run.Verified + _run.Failed; ask = null; _checked = false; } _heardAt = DateTime.UtcNow; _heard += t; _run.Words = _heard; _run.Seen(t); var n = ++_piece; _ = Task.Delay(450).ContinueWith(_ => { if (n == _piece) Settle(); }); k.Pipe.Broadcast("caption", new { who = "owner", text = _heard, more = false }); };
-                l.Said += t => { Settle(); if (_eye) return; _said += t; k.Pipe.Broadcast("caption", new { who = "jarvis", text = _said, more = false }); };
+                l.Heard += t => { lock (_text) { if (_heard.Length == 0) { if (_tour != null && !_calling && t.Trim().Length > 1) Pause(); _yes = null; _run.Foreign = false; _run.Presses = 0; _acts = _run.Verified + _run.Failed; ask = null; _checked = false; } _heardAt = DateTime.UtcNow; _heard += t; _run.Words = _heard; } _run.Seen(t); var n = Interlocked.Increment(ref _piece); _ = Task.Delay(450).ContinueWith(_ => { if (n == Volatile.Read(ref _piece)) Settle(); }, TaskScheduler.Default); k.Pipe.Broadcast("caption", new { who = "owner", text = _heard, more = false }); };
+                l.Said += t => { Settle(); if (_eye) return; lock (_text) _said += t; k.Pipe.Broadcast("caption", new { who = "jarvis", text = _said, more = false }); };
                 l.TurnDone += () =>
                 {
-                    _replying = _calling = false; Settle(); var eye = _eye; _eye = false; string heard = _heard, said = _said; _heard = _said = ""; _run.Turn(); _piece++; Spoken(heard, eye && said.Length == 0 ? "(Sharingan)" : said);
+                    _replying = _calling = false; Settle(); var eye = _eye; _eye = false; string heard, said; lock (_text) { heard = _heard; said = _said; _heard = _said = ""; } _run.Turn(); Interlocked.Increment(ref _piece); Spoken(heard, eye && said.Length == 0 ? "(Sharingan)" : said);
                     // Saying it was done is not doing it. Once per request, the model is told that nothing ran.
-                    if (!eye && !_checked && heard.Length > 0 && ask == null && _run.Verified + _run.Failed == _acts && Assistant.Claims(said) && !Regex.IsMatch(heard, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase)) { _checked = true; _run.Words = heard; Log.Info("voice claimed without acting; told so"); _ = l.Tell("[Check by JARVIS's own system, not from the owner] You said you did something, but no tool ran, so nothing happened. Call the right tool for the owner's last request now. If none fits, tell them plainly that it has not been done."); }
+                    if (!eye && !_checked && heard.Length > 0 && ask == null && _run.Verified + _run.Failed == _acts && Assistant.Claims(said) && !Regex.IsMatch(heard, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase)) { _checked = true; _run.Words = heard; Log.Info("voice claimed without acting; told so"); _ = l.Tell("[Check by JARVIS's own system, not from the owner] You said you did something, but no tool ran, so nothing happened. Call the right tool for the owner's last request now. If none fits, tell them plainly that it has not been done.").ContinueWith(t => Log.Error("live tell", t.Exception!), TaskContinuationOptions.OnlyOnFaulted); }
                     if (_tour != null) { Onward(); return; }
-                    _ = _out.Drained().ContinueWith(_ => { if (State == Talk.Speaking && !_replying) Set(Talk.Listening); });
+                    _ = _out.Drained().ContinueWith(_ => { if (State == Talk.Speaking && !_replying) Set(Talk.Listening); }, TaskScheduler.Default);
                 };
                 l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); if (Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; } _replying = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && l.CanResume && !Expired(e.Message)) _ = Task.Run(Live); else { Set(Talk.Listening); if (AnyStt) _ = Task.Run(() => ReadyStt()); } } };
                 try { await l.Connect(Persona(), tools, default); _live = l; _why = ""; return; }
@@ -328,8 +349,8 @@ public sealed class Conversation : IVoice, IDisposable
     {
         lock (_agree) if (_yes == null && _heard.Length > 0 && Router.Read(_heard.Trim())?.Name is "approve" or "decline" && k.Guardian.Pending().Count > 0) _yes = k.Assistant.Ask(_heard.Trim(), "voice", false);
     }
-    readonly Lock _agree = new(); volatile Task<Reply>? _yes;
-    volatile bool _eye, _checked; volatile int _piece; int _acts; bool _asked => DateTime.UtcNow - _speechAt < TimeSpan.FromSeconds(20);
+    readonly Lock _agree = new(); readonly Lock _text = new(); volatile Task<Reply>? _yes;
+    volatile bool _eye, _checked; int _piece; int _acts; bool _asked => DateTime.UtcNow - _speechAt < TimeSpan.FromSeconds(20);
     void Spoken(string heard, string said)
     {
         if (heard.Trim().Length == 0) return; k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'owner',$heard,'','voice'),($now,'jarvis',$said,'','voice')", new { now = k.Clock.Now, heard = heard.Trim(), said = said.Trim() });
@@ -343,7 +364,13 @@ public sealed class Conversation : IVoice, IDisposable
             You are the voice of JARVIS, the personal intelligence system of one person{k.Assistant.About}. You are calm, exact and quietly witty, never servile. Call them "{k.Settings.Get("address", "sir")}" occasionally. Your name is said JAR-vis.
             Speak in short, natural sentences. Mirror their language exactly: English, Hindi, or the Hinglish mix they use, switching when they do. Slow down for names, numbers and dates. Never read out lists, markup or web addresses.
             It is {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}. Next on their plan: {(next.Any() ? string.Join("; ", next) : "nothing recorded")}.
-            You can see the live screen and inside every open app: screen_look lists the videos, links, chats, messages, file names and buttons with numbers; press clicks one by its number; type_text fills a search box or address bar; hotkey sends shortcuts like ctrl+l, ctrl+s, enter, esc; scroll moves the page. When they ask you to open, play, click or tap something (in English, Hindi or Hinglish), call screen_look, choose the closest match yourself, and call press. If it isn't in screen_look but you can see it on the live screen, call click_at(x, y) using 0..1000 screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). If it isn't visible yet, scroll and look again. To open a website, prefer page_open directly instead of typing in Chrome's address bar. Never say you can't see the screen, can't move the cursor, or tell the user to click it themselves.
+            You can see the live screen and inside every open app: screen_look lists buttons, videos, links, chats, messages, file names and toolbar icons with numbers; press clicks one by its exact number (0 px error); type_text fills a search box or address bar; hotkey sends shortcuts; scroll moves the page.
+            IMPORTANT — Act FIRST, speak AFTER: NEVER say "I am opening it", "done", or "मैंने कर दिया है" BEFORE calling the tool. Call the tool silently first, wait for its result, then report what actually happened in a few words.
+            Cursor targeting rules:
+            1) For ANY named button, link, tab, menu, or toolbar icon (Chrome, File Explorer, Paint ribbon, etc.): ALWAYS call screen_look then press(number).
+            2) For unlabelled spots (canvas, slider, exact pixel location): FIRST call vision_grid so you get a labeled 0..1000 coordinate grid, read the exact edge numbers, THEN call click_at(x, y). Never guess coordinates blindly when vision_grid is available.
+            3) For YouTube and video players: ALWAYS use hotkey instead of clicking the thin progress bar: k = play/pause, j = -10s, l = +10s, left/right = -5s/+5s, 0..9 = jump to 0%..90% (so 5 = 50%), m = mute, f = fullscreen.
+            4) To open a website, prefer page_open directly instead of typing in Chrome's address bar. Never say you can't see the screen or move the cursor. If asked to draw complex freehand art, say plainly that you can click exact points and shapes but cannot drag freehand strokes yet.
             Their order is enough. Never ask "shall I?" or ask for permission before opening, closing, clicking, playing, typing or switching something they told you to: do it, then say so in a few words. If a tool itself says approval is needed, and only then, ask once. To close an app use window with close.
             For files, search yourself with file_find using the words they gave, then open the best match. Never ask for an exact file name.
             When they want something explained or shown visually, or ask for information about a topic "in visual style", call explain: it opens your own window with pictures and tabs, and you talk them through it. Use guide for "next tab", a tab by name, "continue" or "stop" while it is open.

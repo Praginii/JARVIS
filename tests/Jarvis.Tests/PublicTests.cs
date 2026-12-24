@@ -12,6 +12,8 @@ using Xunit;
 namespace Jarvis.Tests;
 
 /// <summary>What a stranger's copy needs: their own AI key, and downloads that can be trusted. Every service here is a stand-in on this PC.</summary>
+[CollectionDefinition("GlobalModels")] public sealed class GlobalModelsCollection { }
+[Collection("GlobalModels")]
 public sealed class PublicTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "jarvis-public-" + Guid.NewGuid().ToString("n")); readonly string _models = Paths.Models; readonly HttpListener _web = new(); readonly int _port;

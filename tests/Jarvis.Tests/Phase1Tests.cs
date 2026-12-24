@@ -20,7 +20,7 @@ public sealed class Phase1Tests : IDisposable
     {
         var setup = LiveSession.Setup("gemini-4-live", "sys", [], "Charon", null);
         var s = setup["setup"]!;
-        Assert.Equal("MEDIA_RESOLUTION_LOW", s["generationConfig"]!["mediaResolution"]!.GetValue<string>());
+        Assert.Equal("MEDIA_RESOLUTION_MEDIUM", s["generationConfig"]!["mediaResolution"]!.GetValue<string>());
         Assert.Equal(300, s["realtimeInputConfig"]!["automaticActivityDetection"]!["silenceDurationMs"]!.GetValue<int>());
 
         var custom = LiveSession.Setup("gemini-4-live", "sys", [], "Charon", null, silenceMs: 450);

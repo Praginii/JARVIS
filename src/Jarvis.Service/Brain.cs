@@ -68,7 +68,9 @@ public sealed class LocalMind(Settings settings) : IMind, IDisposable
             var i = new ProcessStartInfo(Exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Exe)!, RedirectStandardError = true, RedirectStandardOutput = true };
             foreach (var a in new[] { "-m", Model, "-ngl", "99", "-c", ((int)settings.Number("mind.context", 16384)).ToString(), "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-np", "1", "--cache-ram", "0", "--sleep-idle-seconds", ((int)Profile.Sleep(settings)).ToString(), "--host", "127.0.0.1", "--port", _port.ToString(), "--jinja", "--no-webui" }) i.ArgumentList.Add(a);
             i.Environment["LLAMA_API_KEY"] = _key; // other programs on this PC can't use it
-            _p = Process.Start(i)!; Leash.Hold(_p); _p.PriorityClass = ProcessPriorityClass.BelowNormal; _p.ErrorDataReceived += (_, _) => { }; _p.OutputDataReceived += (_, _) => { }; _p.BeginErrorReadLine(); _p.BeginOutputReadLine();
+            try { _p = Process.Start(i) ?? throw new InvalidOperationException("The local model server failed to start."); }
+            catch (System.ComponentModel.Win32Exception e) { throw new InvalidOperationException($"Could not start the local model server: {e.Message}", e); }
+            Leash.Hold(_p); _p.PriorityClass = ProcessPriorityClass.BelowNormal; _p.ErrorDataReceived += (_, _) => { }; _p.OutputDataReceived += (_, _) => { }; _p.BeginErrorReadLine(); _p.BeginOutputReadLine();
             while (w.Elapsed < TimeSpan.FromMinutes(4))
             {
                 c.ThrowIfCancellationRequested(); if (_p.HasExited) throw new InvalidOperationException($"The local model stopped while loading (code {_p.ExitCode}).");

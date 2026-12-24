@@ -50,7 +50,7 @@ public sealed class App : IDisposable
     {
         var exe = Path.Combine(AppContext.BaseDirectory, "JarvisCore.exe");
         if (!File.Exists(exe) || Environment.GetEnvironmentVariable("JARVIS_NO_SPAWN") != null) return;
-        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppContext.BaseDirectory }); Log.Info("started the core"); } catch (Exception e) { Log.Error("start core", e); }
+        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppContext.BaseDirectory })?.Dispose(); Log.Info("started the core"); } catch (Exception e) { Log.Error("start core", e); }
     }
 
     async Task Hello()

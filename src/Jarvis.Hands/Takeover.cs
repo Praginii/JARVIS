@@ -16,6 +16,8 @@ public static class Takeover
     const int WH_MOUSE_LL = 14;
     const uint LLKHF_INJECTED = 0x10;
     const uint LLMHF_INJECTED = 0x01;
+    const uint WM_MOUSEMOVE = 0x0200;
+    const uint WM_MOUSEWHEEL = 0x020A;
     const uint WM_LBUTTONDOWN = 0x0201;
     const uint WM_LBUTTONUP = 0x0202;
     const uint WM_RBUTTONDOWN = 0x0204;
@@ -43,6 +45,8 @@ public static class Takeover
     static long _lastHumanTick;
     static int _buttonsHeld;
     static int _lostTicks;
+    static int _moveAccum;
+    static int _lastPtX = int.MinValue, _lastPtY = int.MinValue;
 
     // Pinned static delegates so the GC never collects callbacks while Windows invokes them.
     static readonly HookProc KeyCallback = OnKey;
@@ -66,16 +70,32 @@ public static class Takeover
             var flags = unchecked((uint)Marshal.ReadInt32(l, 12));
             if (IsHumanMouse(flags))
             {
-                Interlocked.Exchange(ref _lastHumanTick, Environment.TickCount64);
                 var msg = unchecked((uint)w);
-                switch (msg)
+                if (msg == WM_MOUSEMOVE)
                 {
-                    case WM_LBUTTONDOWN: _buttonsHeld |= 1; break;
-                    case WM_LBUTTONUP: _buttonsHeld &= ~1; break;
-                    case WM_RBUTTONDOWN: _buttonsHeld |= 2; break;
-                    case WM_RBUTTONUP: _buttonsHeld &= ~2; break;
-                    case WM_MBUTTONDOWN: _buttonsHeld |= 4; break;
-                    case WM_MBUTTONUP: _buttonsHeld &= ~4; break;
+                    // Ignore tiny touchpad/desk micro-jitter (< 20 px cumulative real travel) so clicks don't self-abort.
+                    int x = Marshal.ReadInt32(l, 0), y = Marshal.ReadInt32(l, 4);
+                    if (_lastPtX != int.MinValue)
+                    {
+                        var d = Math.Abs(x - _lastPtX) + Math.Abs(y - _lastPtY);
+                        if (Interlocked.Add(ref _moveAccum, d) >= 20)
+                            Interlocked.Exchange(ref _lastHumanTick, Environment.TickCount64);
+                    }
+                    _lastPtX = x; _lastPtY = y;
+                }
+                else
+                {
+                    Interlocked.Exchange(ref _lastHumanTick, Environment.TickCount64);
+                    switch (msg)
+                    {
+                        case WM_LBUTTONDOWN: _buttonsHeld |= 1; break;
+                        case WM_LBUTTONUP: _buttonsHeld &= ~1; break;
+                        case WM_RBUTTONDOWN: _buttonsHeld |= 2; break;
+                        case WM_RBUTTONUP: _buttonsHeld &= ~2; break;
+                        case WM_MBUTTONDOWN: _buttonsHeld |= 4; break;
+                        case WM_MBUTTONUP: _buttonsHeld &= ~4; break;
+                        case WM_MOUSEWHEEL: break;
+                    }
                 }
             }
         }
@@ -129,6 +149,7 @@ public static class Takeover
     public static long Mark()
     {
         if (HandsService.InputArmed) EnsureStarted();
+        Interlocked.Exchange(ref _moveAccum, 0);
         return Interlocked.Read(ref _lastHumanTick);
     }
 

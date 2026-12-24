@@ -130,24 +130,75 @@ public static class Ocr
     }
 
     /// <summary>
-    /// Captures the primary screen with a faint 10x10 normalized (0..1000) coordinate grid drawn in memory.
-    /// Improves coordinate precision for <c>click_at(x, y)</c> on canvas/PDF/unlabelled apps.
+    /// Captures the primary screen with a crisp labeled 10x10 normalized (0..1000) coordinate grid drawn in memory.
+    /// Major lines sit at 100..900 with readable digit labels on all four edges; faint ticks mark 50-unit halves.
+    /// Improves coordinate precision for <c>click_at(x, y)</c> on canvas/PDF/Paint/unlabelled apps.
     /// </summary>
-    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1024, double quality = 0.7, CancellationToken c = default)
+    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default)
     {
         int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
         if (w < 64 || h < 64) return null;
         var px = await Task.Run(() =>
         {
             var data = Grab(0, 0, w, h);
-            // Draw crisp 1-pixel cyan-tinted grid lines every 10% (x=100..900, y=100..900).
-            void Blend(int idx) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 220) / 2); data[idx + 2] = (byte)(data[idx + 2] / 2); }
-            for (int g = 1; g <= 9; g++)
+            void SetPx(int x, int y, byte b, byte g, byte r)
             {
-                int gx = (int)Math.Round(w * g / 10.0);
-                int gy = (int)Math.Round(h * g / 10.0);
-                if (gx > 0 && gx < w) for (int y = 0; y < h; y += 2) Blend((y * w + gx) * 4);
-                if (gy > 0 && gy < h) for (int x = 0; x < w; x += 2) Blend((gy * w + x) * 4);
+                if ((uint)x >= (uint)w || (uint)y >= (uint)h) return;
+                int i = (y * w + x) * 4;
+                data[i] = b; data[i + 1] = g; data[i + 2] = r; data[i + 3] = 255;
+            }
+            void Blend(int idx, bool major)
+            {
+                if (major) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
+                else { data[idx] = (byte)((data[idx] * 3 + 220) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 200) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3) / 4); }
+            }
+            // Tiny 3x5 bitmap font for '0'..'9' so grid numbers are razor-sharp with zero extra dependencies.
+            string[] glyphs = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"];
+            void Label(int cx, int cy, string text, int scale = 2)
+            {
+                int tw_ = text.Length * 4 * scale - scale, th_ = 5 * scale;
+                int ox = Math.Clamp(cx - tw_ / 2, 2, w - tw_ - 4);
+                int oy = Math.Clamp(cy - th_ / 2, 2, h - th_ - 4);
+                for (int yy = oy - 2; yy < oy + th_ + 2; yy++)
+                    for (int xx = ox - 3; xx < ox + tw_ + 3; xx++)
+                        SetPx(xx, yy, 24, 18, 12);
+                for (int k = 0; k < text.Length; k++)
+                {
+                    var ch = text[k];
+                    if (ch == ',')
+                    {
+                        for (int sy = 0; sy < scale; sy++)
+                            for (int sx = 0; sx < scale; sx++)
+                                SetPx(ox + (k * 4 + 1) * scale + sx, oy + 4 * scale + sy, 255, 245, 110);
+                        continue;
+                    }
+                    if (ch is < '0' or > '9') continue;
+                    var g = glyphs[ch - '0'];
+                    for (int row = 0; row < 5; row++)
+                        for (int col = 0; col < 3; col++)
+                            if (g[row * 3 + col] == '1')
+                                for (int sy = 0; sy < scale; sy++)
+                                    for (int sx = 0; sx < scale; sx++)
+                                        SetPx(ox + (k * 4 + col) * scale + sx, oy + row * scale + sy, 255, 245, 110);
+                }
+            }
+            for (int g = 1; g <= 19; g++)
+            {
+                bool major = (g % 2) == 0;
+                int gx = (int)Math.Round(w * g / 20.0);
+                int gy = (int)Math.Round(h * g / 20.0);
+                int step = major ? 2 : 6;
+                if (gx > 0 && gx < w) for (int y = 0; y < h; y += step) Blend((y * w + gx) * 4, major);
+                if (gy > 0 && gy < h) for (int x = 0; x < w; x += step) Blend((gy * w + x) * 4, major);
+                if (major)
+                {
+                    var lbl = (g * 50).ToString();
+                    Label(gx, 14, lbl);
+                    Label(gx, h - 14, lbl);
+                    Label(24, gy, lbl);
+                    Label(w - 24, gy, lbl);
+                    Label(gx, gy, $"{lbl},{lbl}", 1);
+                }
             }
             return data;
         }, c);

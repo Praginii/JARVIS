@@ -94,7 +94,9 @@ public sealed class Whisper(Settings settings) : IDisposable
             _used = Environment.TickCount64; if (Running) return; if (!Installed) throw new InvalidOperationException("The local speech recogniser isn't installed.");
             var l = new TcpListener(System.Net.IPAddress.Loopback, 0); l.Start(); _port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; l.Stop();
             var i = new ProcessStartInfo(Exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true, WorkingDirectory = Path.GetDirectoryName(Exe)! }; foreach (var a in new[] { "-m", Model, "--host", "127.0.0.1", "--port", _port.ToString(), "-l", "auto", "-fa", "-t", "4" }) i.ArgumentList.Add(a);
-            _p = Process.Start(i)!; Leash.Hold(_p); _p.ErrorDataReceived += (_, _) => { }; _p.OutputDataReceived += (_, _) => { }; _p.BeginErrorReadLine(); _p.BeginOutputReadLine(); var w = Stopwatch.StartNew();
+            try { _p = Process.Start(i) ?? throw new InvalidOperationException("The speech recogniser failed to start."); }
+            catch (System.ComponentModel.Win32Exception e) { throw new InvalidOperationException($"Could not start the speech recogniser: {e.Message}", e); }
+            Leash.Hold(_p); _p.ErrorDataReceived += (_, _) => { }; _p.OutputDataReceived += (_, _) => { }; _p.BeginErrorReadLine(); _p.BeginOutputReadLine(); var w = Stopwatch.StartNew();
             while (w.Elapsed < TimeSpan.FromSeconds(120)) { if (_p.HasExited) throw new InvalidOperationException("The speech recogniser stopped while starting."); try { (await _http.GetAsync($"http://127.0.0.1:{_port}/", c)).Dispose(); _ = await Once(new float[Mic.Rate], "en", c); Log.Info($"speech recogniser ready in {w.ElapsedMilliseconds} ms"); return; } catch (HttpRequestException) { await Task.Delay(60, c); } }
             Stop(); throw new TimeoutException("The speech recogniser took too long to start.");
         }

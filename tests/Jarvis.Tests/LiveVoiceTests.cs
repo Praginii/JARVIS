@@ -34,9 +34,10 @@ sealed class FakeGemini : IDisposable
     public bool Any(Func<JsonElement, bool> f) { lock (Got) return Got.Any(f); }
     public void Dispose() => _l.Close();
 }
-sealed class FakeMic : IMic { public event Action<float[]>? Heard; public bool Running { get; private set; } public bool Echo => true; public string Name => "test"; public bool Missing; public int Tries, Slow; public void Start() { Interlocked.Increment(ref Tries); Thread.Sleep(Slow); if (Missing) throw new System.Runtime.InteropServices.COMException("no device"); Running = true; } public void Stop() => Running = false; public void Drop() => Running = false; public void Feed(float[] f) => Heard?.Invoke(f); public void Dispose() { } }
+sealed class FakeMic : IMic { public event Action<float[]>? Heard; volatile bool _running; public bool Running { get => _running; private set => _running = value; } public bool Echo => true; public string Name => "test"; public bool Missing; public int Tries, Slow; public void Start() { Interlocked.Increment(ref Tries); Thread.Sleep(Slow); if (Missing) throw new System.Runtime.InteropServices.COMException("no device"); Running = true; } public void Stop() => Running = false; public void Drop() => Running = false; public void Feed(float[] f) => Heard?.Invoke(f); public void Dispose() { } }
 sealed class FakeSpeaker : ISpeaker { public int Samples, Cuts; TaskCompletionSource _d = new(); public bool Playing => !_d.Task.IsCompleted && Samples > 0; public float Level => 0; public void Play(float[] s) => Samples += s.Length; public void Cut() { Cuts++; Finish(); } public void Finish() { _d.TrySetResult(); _d = new(); } public Task Drained() => _d.Task; public void Dispose() { } }
 
+[Collection("GlobalModels")]
 public class LiveVoiceTests : IDisposable
 {
     readonly string _dir = Path.Combine(Path.GetTempPath(), "jarvis-live-" + Guid.NewGuid().ToString("n")); readonly FakeGemini g = new(); readonly FakeMic _mic = new(); readonly FakeSpeaker _out = new(); readonly Kernel k; readonly Conversation v;

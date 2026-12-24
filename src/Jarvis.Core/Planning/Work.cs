@@ -142,7 +142,7 @@ public sealed class Work(Db db, EventLog events, Memory memory, IClock clock)
         return db.Query("SELECT * FROM deals WHERE id=$id", new { id }, MapDeal)[0];
     }
 
-    public void LinkDeal(string deal, string video) { db.Exec("UPDATE deals SET project=$video WHERE id=$deal", new { deal, video }); var d = Deals(false).First(x => x.Id == deal); memory.Link(d.Brand, "sponsors", video); }
+    public void LinkDeal(string deal, string video) { db.Exec("UPDATE deals SET project=$video WHERE id=$deal", new { deal, video }); if (Deals(false).FirstOrDefault(x => x.Id == deal) is { } d) memory.Link(d.Brand, "sponsors", video); }
     public void Replied(string deal) => db.Exec("UPDATE deals SET last_outbound=$now WHERE id=$deal", new { deal, now = clock.Now });
     public void ConfirmDeal(string deal, Origin by) { if (by != Origin.Owner) throw new UnauthorizedAccessException("Only the owner can confirm a sponsorship."); db.Exec("UPDATE deals SET certainty='confirmed', status='active', updated=$now WHERE id=$deal", new { deal, now = clock.Now }); }
 

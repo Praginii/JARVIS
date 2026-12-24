@@ -298,7 +298,7 @@ public sealed partial class HandsService
             var before = Snapshot(hit); var title = Win.Title(hit);
             pointer?.Press();
             if (!Win.SendMouse(seq)) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
-            var seen = await Reacted(hit, title, before, 10, c);
+            var seen = await Reacted(hit, title, before, 8, c);
             pointer?.Clear();
             _sight = null;
             return new(true, $"Clicked {button} at ({sx}, {sy}) in {Desk.Name(Desk.Of(hit))}" + (seen ? "." : ", but I can't see that anything changed."), seen, new { x = sx, y = sy, normX, normY, button, count });

@@ -34,46 +34,49 @@ public sealed class CpuStt(Settings settings) : IDisposable
     public static bool Installed => FindFiles() != null;
     public bool Running => _rec != null;
 
+    async Task EnsureReadyLocked(CancellationToken c)
+    {
+        _used = Environment.TickCount64;
+        if (_rec != null) return;
+        var found = FindFiles() ?? throw new InvalidOperationException("No CPU Whisper model found in models/asr/whisper-cpu.");
+        await Task.Run(() =>
+        {
+            var cfg = new OfflineRecognizerConfig();
+            cfg.FeatConfig.SampleRate = Mic.Rate;
+            cfg.FeatConfig.FeatureDim = 80;
+            cfg.ModelConfig.Whisper.Encoder = found.Encoder;
+            cfg.ModelConfig.Whisper.Decoder = found.Decoder;
+            cfg.ModelConfig.Whisper.Language = settings.Get("voice.cpu.lang", "");
+            cfg.ModelConfig.Whisper.Task = "transcribe";
+            cfg.ModelConfig.Tokens = found.Tokens;
+            cfg.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+            cfg.ModelConfig.Provider = "cpu";
+            _rec = new OfflineRecognizer(cfg);
+        }, c);
+        Log.Info("CPU offline speech recogniser ready (sherpa-onnx Whisper)");
+    }
+
     public async Task Ready(CancellationToken c = default)
     {
         await _gate.WaitAsync(c);
-        try
-        {
-            _used = Environment.TickCount64;
-            if (_rec != null) return;
-            var found = FindFiles() ?? throw new InvalidOperationException("No CPU Whisper model found in models/asr/whisper-cpu.");
-            await Task.Run(() =>
-            {
-                var cfg = new OfflineRecognizerConfig();
-                cfg.FeatConfig.SampleRate = Mic.Rate;
-                cfg.FeatConfig.FeatureDim = 80;
-                cfg.ModelConfig.Whisper.Encoder = found.Encoder;
-                cfg.ModelConfig.Whisper.Decoder = found.Decoder;
-                cfg.ModelConfig.Whisper.Language = settings.Get("voice.cpu.lang", "");
-                cfg.ModelConfig.Whisper.Task = "transcribe";
-                cfg.ModelConfig.Tokens = found.Tokens;
-                cfg.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
-                cfg.ModelConfig.Provider = "cpu";
-                _rec = new OfflineRecognizer(cfg);
-            }, c);
-            Log.Info("CPU offline speech recogniser ready (sherpa-onnx Whisper)");
-        }
+        try { await EnsureReadyLocked(c); }
         finally { _gate.Release(); }
     }
 
     public async Task<Heard> Read(float[] samples, CancellationToken c = default)
     {
         var sw = Stopwatch.StartNew();
-        await Ready(c);
         await _gate.WaitAsync(c);
         try
         {
+            await EnsureReadyLocked(c);
             _used = Environment.TickCount64;
+            var rec = _rec!;
             var text = await Task.Run(() =>
             {
-                using var stream = _rec!.CreateStream();
+                using var stream = rec.CreateStream();
                 stream.AcceptWaveform(Mic.Rate, samples);
-                _rec.Decode(stream);
+                rec.Decode(stream);
                 return stream.Result?.Text ?? "";
             }, c);
             var tidy = Whisper.Tidy(text);

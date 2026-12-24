@@ -20,7 +20,7 @@ public sealed class LiveClosed(string why, bool quota = false) : Exception(why) 
 public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage, string model, Continuity memory, string? endpoint = null) : IDisposable
 {
     const string Google = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
-    ClientWebSocket? _ws; readonly SemaphoreSlim _send = new(1); CancellationTokenSource _stop = new(); readonly Dictionary<string, CancellationTokenSource> _calls = []; int _bytesIn, _bytesOut; volatile bool _leaving;
+    ClientWebSocket? _ws; readonly SemaphoreSlim _send = new(1); CancellationTokenSource _stop = new(); readonly Dictionary<string, CancellationTokenSource> _calls = []; long _bytesIn, _bytesOut; volatile bool _leaving;
     public string Model => model; public bool Open => _ws?.State == WebSocketState.Open; public double? ConnectMs { get; private set; } public DateTime LastSent { get; private set; }
     public event Action<float[]>? Audio; public event Action<string>? Said; public event Action<string>? Heard; public event Action? Interrupted; public event Action? TurnDone; public event Action<LiveClosed>? Closed;
     public Func<string, JsonElement, CancellationToken, Task<string>>? Run { get; set; }
@@ -46,7 +46,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
         return new() { ["setup"] = new JsonObject
         {
             ["model"] = "models/" + model, ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
-            ["generationConfig"] = new JsonObject { ["responseModalities"] = new JsonArray("AUDIO"), ["mediaResolution"] = "MEDIA_RESOLUTION_LOW", ["speechConfig"] = new JsonObject { ["voiceConfig"] = new JsonObject { ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = voice } } } },
+            ["generationConfig"] = new JsonObject { ["responseModalities"] = new JsonArray("AUDIO"), ["mediaResolution"] = "MEDIA_RESOLUTION_MEDIUM", ["speechConfig"] = new JsonObject { ["voiceConfig"] = new JsonObject { ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = voice } } } },
             ["tools"] = f.Count == 0 ? new JsonArray() : new JsonArray(new JsonObject { ["functionDeclarations"] = f }),
             ["realtimeInputConfig"] = new JsonObject { ["automaticActivityDetection"] = new JsonObject { ["prefixPaddingMs"] = 160, ["silenceDurationMs"] = Math.Clamp(silenceMs, 150, 1500) } },
             ["sessionResumption"] = handle == null ? new JsonObject() : new JsonObject { ["handle"] = handle }, ["contextWindowCompression"] = new JsonObject { ["slidingWindow"] = new JsonObject() }, ["inputAudioTranscription"] = new JsonObject(), ["outputAudioTranscription"] = new JsonObject(),
@@ -54,7 +54,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
     }
 
     async Task Send(JsonNode m, CancellationToken c) { var ws = _ws; if (ws?.State != WebSocketState.Open) return; await _send.WaitAsync(c); try { await ws.SendAsync(Encoding.UTF8.GetBytes(m.ToJsonString()), WebSocketMessageType.Text, true, c); LastSent = DateTime.UtcNow; } finally { _send.Release(); } }
-    public Task Hear(float[] frame) { var b = new byte[frame.Length * 2]; for (int i = 0; i < frame.Length; i++) BitConverter.TryWriteBytes(b.AsSpan(i * 2), (short)(Math.Clamp(frame[i], -1, 1) * 32767)); _bytesIn += b.Length; return Send(new JsonObject { ["realtimeInput"] = new JsonObject { ["audio"] = new JsonObject { ["data"] = Convert.ToBase64String(b), ["mimeType"] = "audio/pcm;rate=16000" } } }, _stop.Token); }
+    public Task Hear(float[] frame) { var b = new byte[frame.Length * 2]; for (int i = 0; i < frame.Length; i++) BitConverter.TryWriteBytes(b.AsSpan(i * 2), (short)(Math.Clamp(frame[i], -1, 1) * 32767)); Interlocked.Add(ref _bytesIn, b.Length); return Send(new JsonObject { ["realtimeInput"] = new JsonObject { ["audio"] = new JsonObject { ["data"] = Convert.ToBase64String(b), ["mimeType"] = "audio/pcm;rate=16000" } } }, _stop.Token); }
     /// <summary>Streams a downscaled JPEG screen frame (max 1 fps) so Gemini Live can see the screen in real time.</summary>
     public Task SendFrame(byte[] jpeg) => Send(new JsonObject { ["realtimeInput"] = new JsonObject { ["video"] = new JsonObject { ["data"] = Convert.ToBase64String(jpeg), ["mimeType"] = "image/jpeg" } } }, _stop.Token);
     public Task EndAudio() => Send(new JsonObject { ["realtimeInput"] = new JsonObject { ["audioStreamEnd"] = true } }, _stop.Token);
@@ -81,18 +81,18 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
                     if (s.Bool("interrupted") == true) Interrupted?.Invoke();
                     if (s.TryGetProperty("inputTranscription", out var it) && it.Str("text") is { Length: > 0 } a) Heard?.Invoke(a);
                     if (s.TryGetProperty("outputTranscription", out var ot) && ot.Str("text") is { Length: > 0 } b) Said?.Invoke(b);
-                    if (s.TryGetProperty("modelTurn", out var mt) && mt.TryGetProperty("parts", out var ps)) foreach (var p in ps.EnumerateArray()) if (p.TryGetProperty("inlineData", out var id) && id.Str("data") is { } raw) { var bytes = Convert.FromBase64String(raw); _bytesOut += bytes.Length; var f = new float[bytes.Length / 2]; for (int i = 0; i < f.Length; i++) f[i] = BitConverter.ToInt16(bytes, i * 2) / 32768f; Audio?.Invoke(f); }
+                    if (s.TryGetProperty("modelTurn", out var mt) && mt.TryGetProperty("parts", out var ps)) foreach (var p in ps.EnumerateArray()) if (p.TryGetProperty("inlineData", out var id) && id.Str("data") is { } raw) { var bytes = Convert.FromBase64String(raw); Interlocked.Add(ref _bytesOut, bytes.Length); var f = new float[bytes.Length / 2]; for (int i = 0; i < f.Length; i++) f[i] = BitConverter.ToInt16(bytes, i * 2) / 32768f; Audio?.Invoke(f); }
                     if (s.Bool("turnComplete") == true) TurnDone?.Invoke();
                 }
                 if (d.TryGetProperty("toolCall", out var tc) && tc.TryGetProperty("functionCalls", out var calls)) foreach (var f in calls.EnumerateArray()) _ = Answer(f.Clone());
-                if (d.TryGetProperty("toolCallCancellation", out var x) && x.TryGetProperty("ids", out var ids)) foreach (var i in ids.EnumerateArray()) lock (_calls) if (_calls.TryGetValue(i.GetString()!, out var cts)) cts.Cancel();
+                if (d.TryGetProperty("toolCallCancellation", out var x) && x.TryGetProperty("ids", out var ids)) foreach (var i in ids.EnumerateArray()) if (i.GetString() is { } cid) lock (_calls) if (_calls.TryGetValue(cid, out var cts)) cts.Cancel();
                 if (d.TryGetProperty("sessionResumptionUpdate", out var u) && u.Bool("resumable") != false && u.Str("newHandle") is { Length: > 0 } h) { memory.Handle = h; memory.Model = model; memory.At = DateTime.UtcNow; }
                 if (d.TryGetProperty("goAway", out _)) _leaving = true;
             }
         }
         catch (OperationCanceledException) { }
         catch (Exception e) { why = new(Open ? e.Message : "The connection to Gemini dropped."); }
-        finally { usage.Add("gemini-live-audio", _bytesIn / 32000, _bytesOut / 48000); _bytesIn = _bytesOut = 0; ws.Dispose(); if (_ws == ws) _ws = null; if (!c.IsCancellationRequested) Closed?.Invoke(why ?? new("The session ended.")); }
+        finally { usage.Add("gemini-live-audio", (int)(Interlocked.Exchange(ref _bytesIn, 0) / 32000), (int)(Interlocked.Exchange(ref _bytesOut, 0) / 48000)); ws.Dispose(); if (_ws == ws) _ws = null; if (!c.IsCancellationRequested) Closed?.Invoke(why ?? new("The session ended.")); }
     }
     /// <summary>The server has announced it will close; the next quiet moment is the time to reconnect.</summary>
     public bool Leaving => _leaving; public bool CanResume => memory.For(model) != null;

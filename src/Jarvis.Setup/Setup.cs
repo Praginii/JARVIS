@@ -52,7 +52,7 @@ static class Setup
                 {
                     here = Path.GetDirectoryName(Application.ExecutablePath); if (!File.Exists(Path.Combine(here, List))) throw new InvalidOperationException("This isn't an installed copy of JARVIS.");
                     var copy = Path.Combine(Path.GetTempPath(), "JARVIS-Uninstall-" + Guid.NewGuid().ToString("n").Substring(0, 8) + ".exe"); File.Copy(Application.ExecutablePath, copy);
-                    Process.Start(new ProcessStartInfo(copy, "\"/FROM=" + here + "\" " + string.Join(" ", a)) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() }); return 0; // and this one ends at once, or its own file could not go
+                    using (Process.Start(new ProcessStartInfo(copy, "\"/FROM=" + here + "\" " + string.Join(" ", a)) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() })) { } return 0; // and this one ends at once, or its own file could not go
                 }
                 if (silent) { Remove(here, a.Contains("/ALL"), plain); return 0; } Application.Run(new Window(true, here)); return 0;
             }
@@ -166,7 +166,7 @@ sealed class Window : Form
             else
             {
                 _at = Setup.Proper(_dir.Text); _dir.Text = _at; bool desk = _a.Checked, boot = _b.Checked; var last = -1; Action<int> step = n => { if (n == last) return; last = n; BeginInvoke((Action)(() => _fill.Width = _bar.Width * n / 100)); };
-                await Task.Run(() => Setup.Install(_at, true, desk, boot, step)); _say.Text = "JARVIS is installed. Find it in the Start menu."; if (_c.Checked) Process.Start(new ProcessStartInfo(Path.Combine(_at, "app", "JarvisSpatial.exe")) { UseShellExecute = false, WorkingDirectory = Path.Combine(_at, "app") });
+                await Task.Run(() => Setup.Install(_at, true, desk, boot, step)); _say.Text = "JARVIS is installed. Find it in the Start menu."; if (_c.Checked) using (Process.Start(new ProcessStartInfo(Path.Combine(_at, "app", "JarvisSpatial.exe")) { UseShellExecute = false, WorkingDirectory = Path.Combine(_at, "app") })) { }
             }
             _done = true; _go.Text = "Close";
         }
