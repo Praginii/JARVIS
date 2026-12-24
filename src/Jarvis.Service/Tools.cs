@@ -12,16 +12,16 @@ public static class Tools
 {
     static object Obj(object props, params string[] required) => new { type = "object", properties = props, required };
     static object S(string d) => new { type = "string", description = d };
-    static readonly HashSet<string> Strangers = ["web_read", "news_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
+    static readonly HashSet<string> Strangers = ["web_read", "news_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "click_at" => "Moving cursor and clicking", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "click_at" => "Moving cursor and clicking", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
-    public static bool Acts(string tool) => tool is "press" or "click_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "window";
+    public static bool Acts(string tool) => tool is "press" or "click_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "macro_run" or "window";
 
     /// <summary>What another assistant on this PC may use, once the owner turned that on. No input, no pages, no mail.</summary>
     static readonly HashSet<string> ForAgents = ["plan_read", "task_add", "task_set", "memory_search", "memory_save", "chat_search", "chat_read", "calendar_read"];
@@ -167,6 +167,78 @@ public static class Tools
                 var top = (int)Math.Clamp(e.Num("top") ?? 8, 1, 20);
                 return Task.FromResult(Json.Write(Sys.Snapshot(top)));
             }),
+            new("vision_grid", "Capture the live screen with a 10x10 normalized (0..1000) coordinate grid overlay and send it into the voice vision stream. Improves click_at(x, y) accuracy for buttons in canvas, PDF, web, or unlabelled apps.", Obj(new { }), async (_, c) =>
+            {
+                var jpg = await Ocr.CaptureGridJpeg(1024, 0.72, c);
+                if (jpg == null) return "Could not capture the screen right now.";
+                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg);
+                return $"Grid frame ready ({jpg.Length / 1024} KB). Grid lines mark every 100 units from 100 to 900 horizontally and vertically (0,0 = top-left, 1000,1000 = bottom-right). Call click_at(x, y) with the exact coordinates.";
+            }),
+            new("macro_save", "Save a reusable fast desktop macro (up to 12 pc_batch steps) so it can be re-run in <1s with zero extra planning.", Obj(new { name = S("short macro name"), steps = new { type = "array", items = new { type = "object", properties = new { op = S("open|focus|hotkey|type|paste|scroll|wait|minimize|maximize|left|right|restore"), target = S("app, shortcut, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "name", "steps"), (e, _) =>
+            {
+                var name = Need(e, "name");
+                var steps = e.GetProperty("steps").EnumerateArray().Select(s => new MacroStep(Need(s, "op"), s.Str("target"), s.Num("ms") is { } m ? (int)m : null)).ToArray();
+                k.Macros.Save(name, steps);
+                return Task.FromResult($"Saved macro “{name}” with {steps.Length} steps.");
+            }),
+            new("macro_list", "List all saved reusable desktop macros.", Obj(new { }), (_, _) =>
+            {
+                var list = k.Macros.List();
+                return Task.FromResult(list.Count == 0 ? "No macros saved yet." : Json.Write(list));
+            }),
+            new("macro_forget", "Delete a saved desktop macro.", Obj(new { name = S("macro name") }, "name"), (e, _) =>
+                Task.FromResult(k.Macros.Forget(Need(e, "name")) ? "Deleted macro." : "No macro with that name.")),
+            new("macro_run", "Run a saved reusable desktop macro through Guardian with step verification.", Obj(new { name = S("macro name") }, "name"), async (e, c) =>
+            {
+                var name = Need(e, "name");
+                var m = k.Macros.Get(name);
+                if (m == null) return $"No macro named “{name}”. Call macro_list to see saved macros.";
+                var log = new List<string>();
+                for (int idx = 0; idx < m.Steps.Length; idx++)
+                {
+                    c.ThrowIfCancellationRequested();
+                    var st = m.Steps[idx]; var op = st.Op; var target = st.Target ?? "";
+                    if (op == "wait") { await Task.Delay(Math.Clamp(st.Ms ?? 200, 30, 2000), c); log.Add($"{idx + 1}. wait"); continue; }
+                    string res;
+                    switch (op)
+                    {
+                        case "open": res = await Act("app.launch", new { app = target }, $"Open {target}", t => k.Hands.Open(target, t), c); if (Desk.Find(target) is { } ow) run.On(ow.Handle); break;
+                        case "focus": var fw = Desk.Find(target); if (fw == null) { k.Macros.Ran(name, false); return $"Macro stopped at {idx + 1}: {target} not open."; } run.On(fw.Handle); res = await Act("window.manage", new { app = Desk.Name(fw), op = "front" }, $"Focus {Desk.Name(fw)}", async t => new(await Desk.Focus(fw.Handle, t), "Focused."), c); break;
+                        case "hotkey": var hw = Desk.Working(); res = await Act("input.act", new { app = hw == null ? "" : Desk.Name(hw), keys = target }, $"Press {target}", t => k.Hands.Keys(target, hw?.Handle ?? 0, t), c); break;
+                        case "type": var tw = Desk.Working(); res = await Act("input.act", new { app = tw == null ? "" : Desk.Name(tw), type = target }, "Type text", t => k.Hands.Type(target, null, tw?.Handle ?? 0, t), c); break;
+                        case "paste": var pw = Desk.Working(); res = await Act("input.act", new { app = pw == null ? "" : Desk.Name(pw), pasteLength = target.Length }, "Paste text", t => k.Hands.FastPaste(target, pw?.Handle ?? 0, t), c); break;
+                        case "scroll": var sw = Desk.Working(); if (sw == null) { k.Macros.Ran(name, false); return $"Macro stopped at {idx + 1}: no active window."; } res = await Act("view.scroll", new { app = Desk.Name(sw), d = target }, $"Scroll {target}", t => k.Hands.Scroll(target is not ("up" or "top"), .75, sw.Handle, t), c); break;
+                        default: var ww = target.Length > 0 ? Desk.Find(target) : Desk.Working(); if (ww == null) { k.Macros.Ran(name, false); return $"Macro stopped at {idx + 1}: window not found."; } res = await Act("window.manage", new { app = Desk.Name(ww), op }, $"{op}: {Desk.Name(ww)}", async t => new(op switch { "minimize" => await Desk.Minimize(ww.Handle, t), "maximize" => await Arrange.Maximize(ww.Handle, t), "left" or "right" => await Arrange.Half(ww.Handle, op == "left", t), _ => await Desk.Restore(ww.Handle, t) }, "Done."), c); break;
+                    }
+                    log.Add($"{idx + 1}. {op} => {res}");
+                    if (res.StartsWith("Waiting") || res.StartsWith("NOT DONE")) { k.Macros.Ran(name, false); return $"Macro “{name}” paused at step {idx + 1}: {string.Join(" | ", log)}"; }
+                }
+                k.Macros.Ran(name, true);
+                return $"Macro “{name}” complete ({m.Steps.Length} steps): {string.Join(" | ", log)}";
+            }),
+            new("automation_list", "List proactive background rules (low_battery, downloads_pdf, morning_briefing) and their on/off state.", Obj(new { }), (_, _) =>
+                Task.FromResult(Json.Write(k.Automations.List()))),
+            new("automation_set", "Enable or disable a proactive automation rule (low_battery, downloads_pdf, morning_briefing). Only the owner can change rules.", Obj(new { id = S("low_battery|downloads_pdf|morning_briefing"), enabled = new { type = "boolean" }, time = S("optional HH:mm for morning_briefing") }, "id", "enabled"), (e, _) =>
+            {
+                k.Automations.Set(Need(e, "id"), e.Bool("enabled") == true, e.Str("time"));
+                return Task.FromResult("Automation updated.");
+            }),
+            new("browser_cdp", "Direct Chrome/Edge DOM control via loopback DevTools Protocol (127.0.0.1:9222). Ops: tabs, navigate, read_dom, click_css, fill_css. Requires Chrome/Edge started with --remote-debugging-port=9222.", Obj(new { op = new { type = "string", @enum = new[] { "tabs", "navigate", "read_dom", "click_css", "fill_css" } }, url = S("for navigate"), selector = S("CSS selector for click_css/fill_css"), text = S("for fill_css"), tabId = S("optional tab id"), port = new { type = "integer", description = "default 9222" } }, "op"), async (e, c) =>
+            {
+                var op = Need(e, "op");
+                var port = (int)(e.Num("port") ?? 9222);
+                if (op == "read_dom" || op == "tabs")
+                    return Wrap("browser DOM", await BrowserCdp.Run(op, port, e.Str("url"), e.Str("selector"), e.Str("text"), e.Str("tabId"), c));
+                if (op == "navigate")
+                {
+                    var u = Need(e, "url");
+                    return await Act(run.MayVisit(u) ? "url.open" : "data.share", new { host = u, cdp = true }, $"Navigate tab to {u}", async t => new(true, await BrowserCdp.Run(op, port, u, null, null, e.Str("tabId"), t), true), c);
+                }
+                var sel = Need(e, "selector");
+                return await Act("input.act", new { browser = "cdp", op, selector = sel }, $"Browser {op} on {sel}", async t => { var r = await BrowserCdp.Run(op, port, null, sel, e.Str("text"), e.Str("tabId"), t); return new(!r.StartsWith("NOT_FOUND") && !r.StartsWith("CDP browser"), r, r.StartsWith("CLICKED") || r == "FILLED"); }, c);
+            }),
+            new("ai_cli_status", "Check whether signed-in Claude Code (claude) or Codex (codex) CLIs are installed for API-key-free usage.", Obj(new { }), (_, _) =>
+                Task.FromResult(Json.Write(CliAi.Status()))),
             new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5'. System shortcuts using Ctrl+Alt or Win are blocked.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);

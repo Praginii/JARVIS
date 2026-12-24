@@ -129,6 +129,46 @@ public static class Ocr
         return (buf, hash);
     }
 
+    /// <summary>
+    /// Captures the primary screen with a faint 10x10 normalized (0..1000) coordinate grid drawn in memory.
+    /// Improves coordinate precision for <c>click_at(x, y)</c> on canvas/PDF/unlabelled apps.
+    /// </summary>
+    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1024, double quality = 0.7, CancellationToken c = default)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        if (w < 64 || h < 64) return null;
+        var px = await Task.Run(() =>
+        {
+            var data = Grab(0, 0, w, h);
+            // Draw crisp 1-pixel cyan-tinted grid lines every 10% (x=100..900, y=100..900).
+            void Blend(int idx) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 220) / 2); data[idx + 2] = (byte)(data[idx + 2] / 2); }
+            for (int g = 1; g <= 9; g++)
+            {
+                int gx = (int)Math.Round(w * g / 10.0);
+                int gy = (int)Math.Round(h * g / 10.0);
+                if (gx > 0 && gx < w) for (int y = 0; y < h; y += 2) Blend((y * w + gx) * 4);
+                if (gy > 0 && gy < h) for (int x = 0; x < w; x += 2) Blend((gy * w + x) * 4);
+            }
+            return data;
+        }, c);
+
+        uint tw = (uint)Math.Min(w, maxWidth), th = (uint)Math.Max(1, Math.Round(h * (tw / (double)w)));
+        using var bmp = SoftwareBitmap.CreateCopyFromBuffer(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(px), BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Ignore);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var props = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(quality, Windows.Foundation.PropertyType.Single) };
+        var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream, props).AsTask(c);
+        enc.SetSoftwareBitmap(bmp);
+        enc.BitmapTransform.ScaledWidth = tw;
+        enc.BitmapTransform.ScaledHeight = th;
+        enc.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Linear;
+        await enc.FlushAsync().AsTask(c);
+        var buf = new byte[stream.Size];
+        using var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
+        await reader.LoadAsync((uint)buf.Length).AsTask(c);
+        reader.ReadBytes(buf);
+        return buf;
+    }
+
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     /// <summary>Saves the main screen as a picture. It never replaces a file.</summary>
     public static async Task Save(string path)

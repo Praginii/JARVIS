@@ -17,20 +17,24 @@ public enum Talk { Off, Waiting, Listening, Thinking, Speaking }
 /// </summary>
 public sealed class Conversation : IVoice, IDisposable
 {
-    readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
+    readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly CpuStt _cpuAsr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
     Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1); readonly Timer _tick;
     DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt; string _said = "", _heard = "", _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
     public Talk State { get; private set; } = Talk.Off; public string Provider => _live?.Open == true ? "gemini-live" : "local";
 
     public Conversation(Kernel kernel, IMic? mic = null, ISpeaker? speaker = null, string? endpoint = null)
     {
-        k = kernel; _endpoint = endpoint; _mic = mic ?? new Mic(() => k.Settings.Get("voice.microphone")); var sp = speaker ?? new Speaker(() => k.Settings.Get("voice.speakers"), () => k.Settings.Flag("mute") ? 0 : k.Settings.Number("volume.voice", .9)); _out = sp; _asr = new(k.Settings); _local = new(k.Settings);
+        k = kernel; _endpoint = endpoint; _mic = mic ?? new Mic(() => k.Settings.Get("voice.microphone")); var sp = speaker ?? new Speaker(() => k.Settings.Get("voice.speakers"), () => k.Settings.Flag("mute") ? 0 : k.Settings.Number("volume.voice", .9)); _out = sp; _asr = new(k.Settings); _cpuAsr = new(k.Settings); _local = new(k.Settings);
         _mic.Heard += f => { if (!_frames.IsAddingCompleted) _frames.TryAdd(f); }; new Thread(Listening) { IsBackground = true, Name = "ears", Priority = ThreadPriority.AboveNormal }.Start(); _tick = new(_ => Tick(), null, 1000, 500);
         if (sp is Speaker s) s.Levelled += v => Level(v, true);
         k.Events.Subscribe("settings.changed", e => { if (e.Payload.Str("key") is "voice.wake") Arm(); return Task.CompletedTask; });
     }
 
-    public object Status() => new { state = State, provider = Provider, liveModel = _live?.Model, liveConnectMs = _live?.ConnectMs, fallback = _why.Length > 0 ? _why : null, microphone = _mic.Running ? _mic.Name : null, echoCancellation = _mic.Echo, wakeWord = _wake, recogniser = Whisper.Installed ? _asr.Running ? "running" : "ready" : "not installed", offlineVoice = _local.Available ? "kokoro" : "windows", latency = Latency() };
+    bool AnyStt => Whisper.Installed || CpuStt.Installed;
+    Task<Heard> ReadStt(float[] s, CancellationToken c) => Whisper.Installed ? _asr.Read(s, c) : _cpuAsr.Read(s, c);
+    Task ReadyStt(CancellationToken c = default) => Whisper.Installed ? _asr.Ready(c) : CpuStt.Installed ? _cpuAsr.Ready(c) : Task.CompletedTask;
+
+    public object Status() => new { state = State, provider = Provider, liveModel = _live?.Model, liveConnectMs = _live?.ConnectMs, fallback = _why.Length > 0 ? _why : null, microphone = _mic.Running ? _mic.Name : null, echoCancellation = _mic.Echo, wakeWord = _wake, recogniser = Whisper.Installed ? _asr.Running ? "running" : "ready (cuda)" : CpuStt.Installed ? _cpuAsr.Running ? "running (cpu)" : "ready (cpu)" : "not installed", offlineVoice = _local.Available ? "kokoro" : "windows", vision = k.Settings.Get("voice.vision", "true") != "false", latency = Latency() };
     /// <summary>Medians and worst cases of what was really measured in this run.</summary>
     object Latency() { lock (_lat) return _lat.GroupBy(x => x.Stage).ToDictionary(g => g.Key, g => { var o = g.Select(x => x.Ms).Order().ToArray(); return new { n = o.Length, median = Math.Round(o[o.Length / 2]), p95 = Math.Round(o[Math.Min(o.Length - 1, (int)(o.Length * .95))]) }; }); }
     void Took(string stage, double ms) { lock (_lat) { _lat.Enqueue((stage, ms)); while (_lat.Count > 600) _lat.Dequeue(); } k.Events.Publish("voice.latency", new { stage, ms = Math.Round(ms), provider = Provider }); }
@@ -93,7 +97,7 @@ public sealed class Conversation : IVoice, IDisposable
         var w = Stopwatch.StartNew(); Hush(); Took("interrupt", w.Elapsed.TotalMilliseconds); Set(Talk.Listening); _until = DateTime.UtcNow.AddSeconds(9);
     }
     /// <summary>Starts recognising at the first short gap. If the sentence goes on, the guess is thrown away; if not, the wait was free.</summary>
-    void Guess(float[] s) { if (_live?.Open == true || State != Talk.Listening || !Whisper.Installed) return; var c = new CancellationTokenSource(); _early = (c, _asr.Read(s, c.Token)); _ = _early.Value.Text.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
+    void Guess(float[] s) { if (_live?.Open == true || State != Talk.Listening || !AnyStt) return; var c = new CancellationTokenSource(); _early = (c, ReadStt(s, c.Token)); _ = _early.Value.Text.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted); }
     (CancellationTokenSource Cts, Task<Heard> Text)? _early;
 
     void Ended(float[] s)
@@ -115,7 +119,7 @@ public sealed class Conversation : IVoice, IDisposable
             _held ??= [];
             if (_live?.Open != true && Cloud && DateTime.UtcNow > _rest) await Live();
             if (_live?.Open != true) _held = null;
-            if (_live?.Open != true) { k.Local.Warm(); _ = Task.Run(async () => { try { await Task.WhenAll(Whisper.Installed ? _asr.Ready() : Task.CompletedTask, _local.Available ? Rehearse() : Task.CompletedTask); } catch (Exception e) { Log.Error("voice start", e); } }); if (!Whisper.Installed) { Log.Info("local speech recogniser not installed; waiting for Gemini Live"); k.Show(new("notice", [new Notice(_why.Length > 0 ? $"{_why} Offline speech recognition isn't installed (needs an NVIDIA GPU)." : "Gemini Live isn't connected and offline speech recognition isn't installed.", "warn")], null, 8)); } }
+            if (_live?.Open != true) { k.Local.Warm(); _ = Task.Run(async () => { try { await Task.WhenAll(ReadyStt(), _local.Available ? Rehearse() : Task.CompletedTask); } catch (Exception e) { Log.Error("voice start", e); } }); if (!AnyStt) { Log.Info("local speech recogniser not installed; waiting for Gemini Live"); k.Show(new("notice", [new Notice(_why.Length > 0 ? $"{_why} Add a CPU Whisper model in models/asr/whisper-cpu or reconnect Gemini Live." : "Gemini Live isn't connected and no offline speech model is installed.", "warn")], null, 8)); } }
         }
         finally { _door.Release(); }
     }
@@ -123,7 +127,7 @@ public sealed class Conversation : IVoice, IDisposable
     async Task Rehearse() { foreach (var (t, l) in new[] { ("One moment.", "en"), ("Yes?", "en"), ("एक क्षण।", "hi") }) await foreach (var _ in _local.Speak(t, l, default)) { } }
     bool Cloud => k.Settings.Get("voice.provider", "gemini") == "gemini" && k.Secrets.Has("gemini");
     void Rest() { _open = _named = false; _held = null; Pause(); _turn.Cancel(); Set(Talk.Off); State = _wake ? Talk.Waiting : Talk.Off; if (!_wake) Mic_(false); k.Core("close"); }
-    public void Release() { Hush(); _asr.Trim(TimeSpan.Zero); _local.Trim(TimeSpan.Zero); }
+    public void Release() { Hush(); _asr.Trim(TimeSpan.Zero); _cpuAsr.Trim(TimeSpan.Zero); _local.Trim(TimeSpan.Zero); }
     public void Hush() { Pause(); _say.Cancel(); _out.Cut(); }
 
     // ------------------------------------------------------------ talking through the explainer
@@ -173,6 +177,8 @@ public sealed class Conversation : IVoice, IDisposable
         CancellationTokenSource? c; (int Tab, int Card)? at; lock (_tours) { c = _tour; at = _telling; _telling = null; } if (c != null && at is { } p) _ = Task.Delay(TimeSpan.FromSeconds(Math.Max(0, ahead - .25)), c.Token).ContinueWith(t => { if (!t.IsCanceled) k.Explainer.Point(p.Tab, p.Card); }, TaskScheduler.Default);
     }
 
+    public Task PushFrame(byte[] jpeg) => _live is { Open: true } l ? l.SendFrame(jpeg) : Task.CompletedTask;
+
     long _frameAt; ulong _frameHash; int _framing;
     void StreamScreen()
     {
@@ -203,7 +209,7 @@ public sealed class Conversation : IVoice, IDisposable
             Reopen(); if (State == Talk.Listening && DateTime.UtcNow > _until) Rest();
             StreamScreen();
             if (_live is { Open: true } l && State is Talk.Off or Talk.Waiting && DateTime.UtcNow > _until.AddSeconds(50)) { _live?.Close(); _live = null; } // a forgotten session would spend the free allowance
-            if (State is Talk.Off or Talk.Waiting) { var idle = TimeSpan.FromMinutes(k.Settings.Number("voice.release", 6)); _asr.Trim(idle); _local.Trim(idle); }
+            if (State is Talk.Off or Talk.Waiting) { var idle = TimeSpan.FromMinutes(k.Settings.Number("voice.release", 6)); _asr.Trim(idle); _cpuAsr.Trim(idle); _local.Trim(idle); }
             if (_live is { Leaving: true } g && State is Talk.Listening && _ears?.Hearing != true) { g.Close(); _ = Task.Run(Live); }
         }
         catch (Exception e) { Log.Error("voice tick", e); }
@@ -216,11 +222,11 @@ public sealed class Conversation : IVoice, IDisposable
 
     async Task Turn(float[] audio, Task<Heard>? early)
     {
-        if (!Whisper.Installed) { Set(Talk.Listening); return; }
+        if (!AnyStt) { Set(Talk.Listening); return; }
         _turn.Cancel(); var cts = _turn = new(); var w = Stopwatch.StartNew(); Set(Talk.Thinking);
         try
         {
-            var h = early is { IsFaulted: false, IsCanceled: false } ? await early : await _asr.Read(audio, cts.Token); Took("recognise", w.Elapsed.TotalMilliseconds); var text = Regex.Replace(h.Text, @"^\s*(hey |ok |okay |hi |हे |सुनो )?((Jarvis|जार्विस|जारविस|जाविस)[,.!?। ]*)+", "", RegexOptions.IgnoreCase).Trim();
+            var h = early is { IsFaulted: false, IsCanceled: false } ? await early : await ReadStt(audio, cts.Token); Took("recognise", w.Elapsed.TotalMilliseconds); var text = Regex.Replace(h.Text, @"^\s*(hey |ok |okay |hi |हे |सुनो )?((Jarvis|जार्विस|जारविस|जाविस)[,.!?। ]*)+", "", RegexOptions.IgnoreCase).Trim();
             // The spotter is quick and can be fooled; the recogniser has the whole sentence. If the name isn't in it, nobody called.
             if (_named) { _named = false; if (!Called(h.Text)) { Log.Info("woken by something that wasn't the name; ignored"); Rest(); return; } }
             if (text.Length < 2) { if (h.Text.Length > 0) await Answer("Yes?", "en", w); Set(Talk.Listening); return; }
@@ -287,7 +293,7 @@ public sealed class Conversation : IVoice, IDisposable
                     if (_tour != null) { Onward(); return; }
                     _ = _out.Drained().ContinueWith(_ => { if (State == Talk.Speaking && !_replying) Set(Talk.Listening); });
                 };
-                l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); if (Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; } _replying = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && l.CanResume && !Expired(e.Message)) _ = Task.Run(Live); else { Set(Talk.Listening); if (Whisper.Installed) _ = Task.Run(() => _asr.Ready()); } } };
+                l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); if (Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; } _replying = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && l.CanResume && !Expired(e.Message)) _ = Task.Run(Live); else { Set(Talk.Listening); if (AnyStt) _ = Task.Run(() => ReadyStt()); } } };
                 try { await l.Connect(Persona(), tools, default); _live = l; _why = ""; return; }
                 catch (LiveClosed e)
                 {
@@ -335,7 +341,7 @@ public sealed class Conversation : IVoice, IDisposable
             Speak in short, natural sentences. Mirror their language exactly: English, Hindi, or the Hinglish mix they use, switching when they do. Slow down for names, numbers and dates. Never read out lists, markup or web addresses.
             It is {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}. Next on their plan: {(next.Any() ? string.Join("; ", next) : "nothing recorded")}.
             YOU HAVE FULL MOUSE & CURSOR CONTROL. Whenever the user asks you to click, tap, press, open or play ANY button, link, video, chat or item on screen (in English, Hindi or Hinglish — e.g. "click", "click karo", "क्लिक कीजिए", "दबाओ", "खोलो", "open"), YOU MUST ACT IMMEDIATELY: first call screen_look, pick the closest match, and call press. If it isn't listed in screen_look but you can see it on the live 1 fps screen video, call click_at with its normalized 0..1000 screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). If it isn't visible yet, scroll and look again. NEVER say "I can't move the cursor", "मैं कर्सर नहीं ले जा सकता", or tell the user to click it themselves.
-            Other PC tools: windows_list shows all open apps; system_info gives live RAM/disk/battery/process telemetry; mouse_action supports right_click, double_click, middle_click and hover; bg_action acts on a background window (click, scroll, type, key) WITHOUT stealing focus or moving the cursor (only use bg_action when the user explicitly asks to act in the background); hotkey sends shortcuts (ctrl+s, ctrl+l, ctrl+f, ctrl+shift+p, enter, esc, tab, f5); fast_paste pastes long text instantly (<20 ms); clipboard_read/write handles the clipboard; pc_batch runs up to 12 desktop steps in ONE turn with automatic step verification and focus-jump protection.
+            Other PC tools: windows_list shows all open apps; system_info gives live RAM/disk/battery/process telemetry; vision_grid sends a 10x10 coordinate grid frame to improve click_at precision on canvas/PDF/unlabelled apps; mouse_action supports right_click, double_click, middle_click and hover; bg_action acts on a background window (click, scroll, type, key) WITHOUT stealing focus or moving the cursor (only use bg_action when the user explicitly asks to act in the background); hotkey sends shortcuts (ctrl+s, ctrl+l, ctrl+f, ctrl+shift+p, enter, esc, tab, f5); fast_paste pastes long text instantly (<20 ms); clipboard_read/write handles the clipboard; pc_batch runs up to 12 desktop steps in ONE turn with automatic step verification and focus-jump protection; macro_save/macro_run/macro_list/macro_forget stores reusable 0-latency desktop macros; automation_list/automation_set manages proactive rules (low_battery, downloads_pdf, morning_briefing); browser_cdp provides fast direct Chrome/Edge DOM control (when launched with --remote-debugging-port=9222); ai_cli_status checks signed-in Claude/Codex CLIs.
             Their order is enough. Never ask "shall I?" or ask for permission before opening, closing, clicking, playing, typing or switching something they told you to: do it, then say so in a few words. If a tool itself says approval is needed, and only then, ask once. To close an app use window with close.
             For files, search yourself with file_find using the words they gave, then open the best match. Never ask for an exact file name.
             When they want something explained or shown visually, or ask for information about a topic "in visual style", call explain: it opens your own window with pictures and tabs, and you talk them through it. Use guide for "next tab", a tab by name, "continue" or "stop" while it is open.
@@ -346,5 +352,5 @@ public sealed class Conversation : IVoice, IDisposable
             """;
     }
 
-    public void Dispose() { _gone = true; _tick.Dispose(); _frames.CompleteAdding(); _live?.Dispose(); _mic.Dispose(); _out.Dispose(); _ears?.Dispose(); _asr.Dispose(); _local.Dispose(); }
+    public void Dispose() { _gone = true; _tick.Dispose(); _frames.CompleteAdding(); _live?.Dispose(); _mic.Dispose(); _out.Dispose(); _ears?.Dispose(); _asr.Dispose(); _cpuAsr.Dispose(); _local.Dispose(); }
 }
