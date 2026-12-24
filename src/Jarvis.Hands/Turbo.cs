@@ -270,9 +270,7 @@ public sealed partial class HandsService
             Guard(hit);
             if (!await Desk.Focus(hit, c)) return new(false, "I couldn't bring that window to the front.");
 
-            var input = Win.LastInput();
-            if (pointer != null) { await Task.Delay(Math.Min(pointer.Move(sx, sy), 260) + 30, c); }
-            if (Win.LastInput() != input) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+            if (pointer != null) { await Task.Delay(Math.Min(pointer.Move(sx, sy), 220) + 20, c); }
 
             var m = new Win.MOUSEINPUT { X = (int)(((sx - vx) * 65536L + vw / 2) / vw), Y = (int)(((sy - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
             Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };

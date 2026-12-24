@@ -283,7 +283,7 @@ public static class Tools
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
                 var text = Need(e, "text"); var app = f == null ? "" : Desk.Name(f);
-                var theirs = !run.Foreign && !text.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(text, run.Recent) >= .8;
+                var theirs = !run.Foreign && !text.Contains('\n') && Onscreen.Wanted(run.Recent) && (Onscreen.Fits(text, run.Recent) >= .6 || run.Recent.Contains(text.Replace("https://", "").Replace("http://", "").TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
                 return Act("input.act", new { app, pasteLength = text.Length }, $"Paste {text.Length} characters in {app}", t => k.Hands.FastPaste(text, f?.Handle ?? 0, t), c, named: theirs);
             }),
             new("bg_action", "Control a background window WITHOUT moving the user's cursor or stealing focus (uses Win32 WM_* messages). Actions: click/right_click/double_click/scroll (using number from screen_look), type (text), key (single non-modifier key like enter/tab/esc/down/up).", Obj(new { app = S("target background app name"), action = new { type = "string", @enum = new[] { "click", "right_click", "double_click", "scroll", "type", "key" } }, number = new { type = "integer", description = "element number from latest screen_look (for click/scroll)" }, text = S("text to type or key name"), down = new { type = "boolean", description = "scroll direction (default true = down)" } }, "action"), async (e, c) =>
@@ -347,7 +347,7 @@ public static class Tools
                             break;
                         case "paste":
                             var pw = Where(st); var papp = pw == null ? "" : Desk.Name(pw);
-                            res = await Act("input.act", new { app = papp, pasteLength = target.Length }, $"Paste in {papp}", t => k.Hands.FastPaste(target, pw?.Handle ?? 0, t), c, named: !run.Foreign && !target.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(target, run.Recent) >= .8);
+                            res = await Act("input.act", new { app = papp, pasteLength = target.Length }, $"Paste in {papp}", t => k.Hands.FastPaste(target, pw?.Handle ?? 0, t), c, named: !run.Foreign && !target.Contains('\n') && Onscreen.Wanted(run.Recent) && (Onscreen.Fits(target, run.Recent) >= .6 || run.Recent.Contains(target.Replace("https://", "").Replace("http://", "").TrimEnd('/'), StringComparison.OrdinalIgnoreCase)));
                             break;
                         case "scroll":
                             var sw = Where(st); if (sw == null) return $"Stopped at step {idx + 1} (scroll): no active window.";
