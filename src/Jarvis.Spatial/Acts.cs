@@ -111,7 +111,7 @@ public sealed partial class App
             m = true; if (Of("steps") is not Steps { Leaving: < 0 } s) { _demoSteps = 0; _mark = null; _cursor = _cursorTo = null; }
             else if (_now > _demoAt) { s.At++; _demoSteps--; _demoAt = _now + 1.2; if (_demoSteps == 0) { _s.Play("done"); _mark = null; _cursor = _cursorTo = null; s.Until = _now + 6; } else { _s.Play("tick"); Demonstrate(s.At); } }
         }
-        if (_cursorTo is { } to) { _cursorT += dt; var dur = MathF.Max(.12f, _cursorDur); var q = Mo.Ease(_cursorT / dur); _cursor = Vector2.Lerp(_cursorFrom, to, q) + new Vector2(0, -18 * MathF.Sin(q * MathF.PI)); m = true; if (_cursorT >= dur) { _cursor = to; _cursorTo = null; } }
+        if (_cursorTo is { } to) { _cursorT += dt; var dur = MathF.Max(.12f, _cursorDur); var q = Mo.Ease(_cursorT / dur); _cursor = Vector2.Lerp(_cursorFrom, to, q) + new Vector2(0, -6 * MathF.Sin(q * MathF.PI)); m = true; if (_cursorT >= dur) { _cursor = to; _cursorTo = null; } }
         if (_cursor != null || _mark != null || _leaveAt > 0) { m = true; _wheelAge += dt; if (_leaveAt > 0 && _now > _leaveAt) { _leaveAt = 0; _mark = null; _cursor = _cursorTo = null; _wheel = 0; } }
         if (_held) { if (_eye.State != State.Ambient || _eye.Changing) _heldAt = _now; var was = _eye.Parked; _eye.Parked = _now - _heldAt > 20; var rest = Resting; if (rest != _rested) { _rested = rest; Home(); m = true; } m |= was != _eye.Parked || !rest; } else _eye.Parked = _rested = false;
         if (_press >= 0) { m = true; if ((_press += dt) > .5f) _press = -1; }
@@ -152,24 +152,26 @@ public sealed partial class App
         _e.Layer(); float away = _leaveAt > 0 ? Mo.Sat((float)(_leaveAt - _now) / .35f) : 1;
         if (_mark is { } k)
         {
-            var q = Mo.Out(_markAge / .45f); float o = (1 - q) * 40, x = k.X - o, y = k.Y - o, w = k.W + 2 * o, h = k.H + 2 * o, arm = Math.Min(34, Math.Min(w, h) * .3f); var c = Tone.Cyan.Al(q * away);
+            var q = Mo.Out(_markAge / .45f); float o = (1 - q) * 20, x = k.X - o, y = k.Y - o, w = k.W + 2 * o, h = k.H + 2 * o, arm = Math.Min(28, Math.Min(w, h) * .3f); var c = Tone.Cyan.Al(q * away);
             void L(float ax, float ay, float bx, float by) { float dx = bx - ax, dy = by - ay, len = MathF.Sqrt(dx * dx + dy * dy); _e.Put(Fx.Line, _e.Shape("line", Unit), Matrix4x4.CreateScale(len, 18, 1) * Matrix4x4.CreateRotationZ(MathF.Atan2(dy, dx)) * Matrix4x4.CreateTranslation(ax, ay, 0), c, new(1, .35f, 0, 0), new(len, 18, 2.4f, 0)); }
             foreach (var (px, py, sx, sy) in new[] { (x, y, 1, 1), (x + w, y, -1, 1), (x, y + h, 1, -1), (x + w, y + h, -1, -1) }) { L(px, py, px + arm * sx, py); L(px, py, px, py + arm * sy); }
             if (_markKind == "look") { var u = _markAge / .8f; if (u < 1) { float sy = k.Y + k.H * Mo.Ease(u); c = Tone.Cyan.Al(.8f * MathF.Sin(u * MathF.PI)); L(k.X, sy, k.X + k.W, sy); } } // one pass down the window, as it is read
             if (k.L is { Length: > 0 } s && away > .3f) { var b = _t.Set(s, Role.Label, 15, 420, 1); float by = y > 44 ? y - 36 : y + h + 60 < Bottom ? y + h + 10 : y + 12, bx = x + 6; _e.Quad(Fx.Glass, bx, by, b.W + 26, 28, Tone.Ice.Al(q), new(q, 0, .78f, 9), new(b.W + 26, 28, 1, 0)); _e.Quad(Fx.Text, bx + 12 - Words.Pad, by + 4 - Words.Pad, b.TexW, b.TexH, Tone.Ice.Al(q), new(1, .4f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -1); }
         }
         if (_cursor is not { } p) return; _e.Layer(); var red = _eye.Red; var hue = Vector4.Lerp(Tone.Cyan, Tone.Crimson, red); var beat = .5f + .5f * MathF.Sin((float)(_now % 100) * 5.2f);
-        _e.Quad(Fx.Disc, p.X - 58, p.Y - 58, 116, 116, Tone.Black.Al(.34f * away), new(34, 1, 0, 0), new(116, 0, 0, 0)); // reads on a white page as well as a dark one
-        _e.Quad(Fx.Glow, p.X - 62, p.Y - 62, 124, 124, hue.Al((.42f + .16f * beat) * away));
-        _e.Quad(Fx.Arc, p.X - 60, p.Y - 60, 120, 120, hue.Al(.85f * away), new(24 + 2 * beat, 2.2f, (float)(_now % 100) * .22f, .62f), new(120, .8f, 0, 0));
-        if (_press >= 0) { var u = _press / .5f; _e.Quad(Fx.Arc, p.X - 90, p.Y - 90, 180, 180, hue.Al((1 - u) * away), new(10 + 66 * Mo.Out(u), 4, 0, 1), new(180, 1, 0, 0)); }
+        // Calibrated precision pointer: compact size matched to Windows' 32px cursor so it never covers buttons or blurs vision frames.
+        _e.Quad(Fx.Disc, p.X - 22, p.Y - 22, 44, 44, Tone.Black.Al(.28f * away), new(13, 1, 0, 0), new(44, 0, 0, 0));
+        _e.Quad(Fx.Glow, p.X - 26, p.Y - 26, 52, 52, hue.Al((.28f + .10f * beat) * away));
+        _e.Quad(Fx.Arc, p.X - 24, p.Y - 24, 48, 48, hue.Al(.80f * away), new(11 + 1 * beat, 1.6f, (float)(_now % 100) * .22f, .62f), new(48, .8f, 0, 0));
+        _e.Quad(Fx.Disc, p.X - 4, p.Y - 4, 8, 8, Tone.Ice.Al(.95f * away), new(2.2f, 1, 0, 0), new(8, 0, 0, 0)); // exact 1px click hotspot dot
+        if (_press >= 0) { var u = _press / .4f; if (u < 1) _e.Quad(Fx.Arc, p.X - 38, p.Y - 38, 76, 76, hue.Al((1 - u) * away), new(5 + 24 * Mo.Out(u), 2.2f, 0, 1), new(76, 1, 0, 0)); }
         if (_wheel != 0 && _wheelAge < 1.1f) for (int i = 0; i < 3; i++)
         {
-            var u = (_wheelAge * 1.9f + i / 3f) % 1; float y = p.Y + _wheel * (34 + 46 * u), o = MathF.Sin(u * MathF.PI) * away * Mo.Sat((1.1f - _wheelAge) / .25f);
-            void Leg(float dx) { float ax = p.X, ay = y + _wheel * 9, bx = p.X + dx, by = y, ex = bx - ax, ey = by - ay, len = MathF.Sqrt(ex * ex + ey * ey); _e.Put(Fx.Line, _e.Shape("line", Unit), Matrix4x4.CreateScale(len, 18, 1) * Matrix4x4.CreateRotationZ(MathF.Atan2(ey, ex)) * Matrix4x4.CreateTranslation(ax, ay, 0), hue.Al(o), new(1, .5f, 0, 0), new(len, 18, 3, 0)); } Leg(-15); Leg(15);
+            var u = (_wheelAge * 1.9f + i / 3f) % 1; float y = p.Y + _wheel * (18 + 28 * u), o = MathF.Sin(u * MathF.PI) * away * Mo.Sat((1.1f - _wheelAge) / .25f);
+            void Leg(float dx) { float ax = p.X, ay = y + _wheel * 6, bx = p.X + dx, by = y, ex = bx - ax, ey = by - ay, len = MathF.Sqrt(ex * ex + ey * ey); _e.Put(Fx.Line, _e.Shape("line", Unit), Matrix4x4.CreateScale(len, 14, 1) * Matrix4x4.CreateRotationZ(MathF.Atan2(ey, ex)) * Matrix4x4.CreateTranslation(ax, ay, 0), hue.Al(o), new(1, .5f, 0, 0), new(len, 14, 2.2f, 0)); } Leg(-10); Leg(10);
         }
-        _e.Put(Fx.Metal, _e.Shape("dart", Dart), Matrix4x4.CreateScale((_press is >= 0 and < .12f ? .88f : 1) * 1.35f * Math.Max(.01f, away)) * Matrix4x4.CreateRotationY(.28f) * Matrix4x4.CreateTranslation(p.X, p.Y, -20), Vector4.Lerp(new(.30f, .66f, 1, 1), new(1, .22f, .20f, 1), red), new(1, 1.1f, .25f, 0));
-        if (away > .5f) { var b = _t.Set("JARVIS", Role.Label, 13, 120, 1); float x = Math.Min(p.X + 30, _w - b.W - 34), y = p.Y + 40 < Bottom ? p.Y + 34 : p.Y - 58; _e.Quad(Fx.Glass, x, y, b.W + 20, 23, Tone.Ice, new(1, 0, .86f, 7), new(b.W + 20, 23, 1, 0)); _e.Quad(Fx.Text, x + 10 - Words.Pad, y + 3 - Words.Pad, b.TexW, b.TexH, Tone.Ice, new(1, .4f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -1); }
+        _e.Put(Fx.Metal, _e.Shape("dart", Dart), Matrix4x4.CreateScale((_press is >= 0 and < .12f ? .86f : 1) * .78f * Math.Max(.01f, away)) * Matrix4x4.CreateRotationY(.12f) * Matrix4x4.CreateTranslation(p.X, p.Y, -20), Vector4.Lerp(new(.30f, .66f, 1, 1), new(1, .22f, .20f, 1), red), new(1, 1.1f, .25f, 0));
+        if (away > .5f) { var b = _t.Set("JARVIS", Role.Label, 11, 100, 1); float x = Math.Min(p.X + 18, _w - b.W - 28), y = p.Y + 26 < Bottom ? p.Y + 20 : p.Y - 38; _e.Quad(Fx.Glass, x, y, b.W + 16, 19, Tone.Ice, new(1, 0, .86f, 6), new(b.W + 16, 19, 1, 0)); _e.Quad(Fx.Text, x + 8 - Words.Pad, y + 2 - Words.Pad, b.TexW, b.TexH, Tone.Ice, new(1, .4f, 0, 0), new(b.TexW, b.TexH, 0, 0), tex: b.View, z: -1); }
     }
 
     // ---- what the core reports ----
@@ -212,7 +214,7 @@ public sealed partial class App
             case "pointer.move": if (_hud) Hud(false); _leaveAt = 0; _cursorFrom = _cursor ?? new(_eye.X.V, _eye.Y.V); _cursorTo = new((float)d.Num("x")!, (float)d.Num("y")!); _cursorDur = Math.Clamp((float)(d.Num("ms") ?? 240) / 1000f, .12f, .72f); _cursorT = 0; break;
             case "pointer.press": _press = 0; break;
             case "pointer.mark": if (_hud) Hud(false); _leaveAt = 0; _markKind = d.Str("kind") ?? "box"; _mark = ((float)d.Num("x")!, (float)d.Num("y")!, (float)d.Num("w")!, (float)d.Num("h")!, d.Str("label")); _markAge = 0; break;
-            case "pointer.clear": if (d.Bool("now") == true) { _leaveAt = 0; _mark = null; _cursor = _cursorTo = null; } else if (_cursor != null || _mark != null) _leaveAt = _now + (_cursor != null ? 1.8 : Math.Max(.35, 1.0 - _markAge)); break; // it lingers a moment, so the owner sees where it worked
+            case "pointer.clear": if (d.Bool("now") == true) { _leaveAt = 0; _mark = null; _cursor = _cursorTo = null; } else if (_cursor != null || _mark != null) _leaveAt = _now + (_cursor != null ? .9 : Math.Max(.3, .75 - _markAge)); break; // clears promptly so it never hides the next target or vision frame
             // These wait their turn behind the window itself, which is read from disk first.
             case "guide.at" or "guide.rest" when !_inTurn: Disk(n, () => Draw(() => { _inTurn = true; try { Event(n, d); } finally { _inTurn = false; } })); break;
             case "guide.at": if (Of("guide") is GuidePanel { Leaving: < 0 } gp) { gp.Talking = true; var t0 = gp.Tab; gp.Go((int)(d.Num("tab") ?? 0), (int)(d.Num("card") ?? -1)); if (gp.Tab != t0) { _s.Play("tick", .6f); Touch(gp); Rects(); } Lead(); } break;

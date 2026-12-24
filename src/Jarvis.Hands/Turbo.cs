@@ -280,7 +280,7 @@ public sealed partial class HandsService
 
             if (pointer != null)
             {
-                pointer.Mark("box", new Target("", "point", sx - 24, sy - 24, 48, 48, 1, "vision") { Window = hit }, null);
+                pointer.Mark("box", new Target("", "point", sx - 10, sy - 10, 20, 20, 1, "vision") { Window = hit }, null);
                 pointer.Move(sx, sy);
             }
             if (!await Glide(sx, sy, 260, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
