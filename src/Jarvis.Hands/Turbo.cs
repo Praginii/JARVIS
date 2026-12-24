@@ -226,9 +226,9 @@ public sealed partial class HandsService
             Guard(t.Window);
             if (!await Desk.Focus(t.Window, c)) return new(false, "I couldn't bring that window to the front.");
             var short_ = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name;
-            var input = Win.LastInput();
+            var mark = Takeover.Mark();
             if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(Math.Min(pointer.Move(t.Cx, t.Cy), 180) + 20, c); }
-            if (Win.LastInput() != input) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+            if (Takeover.HumanActedSince(mark)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
             if (!Still(t)) { pointer?.Clear(); return new(false, $"“{short_}” moved before I could act on it."); }
 
             var p = new Point { X = t.Cx, Y = t.Cy };

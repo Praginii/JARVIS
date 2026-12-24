@@ -118,9 +118,9 @@ public sealed partial class HandsService(IPointer? pointer = null)
         await One.WaitAsync(c);
         try
         {
-            Guard(t.Window); if (!await Desk.Focus(t.Window, c)) return new(false, "I couldn't bring that window to the front."); var short_ = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name; var before = Snapshot(t.Window); var title = Win.Title(t.Window); var input = Win.LastInput();
+            Guard(t.Window); if (!await Desk.Focus(t.Window, c)) return new(false, "I couldn't bring that window to the front."); var short_ = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name; var before = Snapshot(t.Window); var title = Win.Title(t.Window); var mark = Takeover.Mark();
             if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(pointer.Move(t.Cx, t.Cy) + 40, c); }
-            if (Win.LastInput() != input) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+            if (Takeover.HumanActedSince(mark)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
             if (!Still(t) && await Task.Run(() => Again(t), c) is { } moved) { t = moved; if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(pointer.Move(t.Cx, t.Cy) + 40, c); } } // a new message can push a chat down while the pointer is on its way
             if (!Still(t)) { pointer?.Clear(); return new(false, $"“{short_}” moved or changed before I could press it, so I didn't."); }
             c.ThrowIfCancellationRequested(); pointer?.Press();
@@ -174,8 +174,8 @@ public sealed partial class HandsService(IPointer? pointer = null)
             if (el.GetCurrentPattern(UIA_PatternIds.UIA_ValuePatternId) is IUIAutomationValuePattern { CurrentIsReadOnly: not 0 }) return new(false, "That field is read-only.");
             var was = Value(el);
             if (!await Released(c)) return new(false, StillHeld);
-            Win.GetCursorPos(out var rest); var moved = false;
-            bool TookOver() { Win.GetCursorPos(out var p); return Math.Abs(p.X - rest.X) + Math.Abs(p.Y - rest.Y) > 24 || Win.Held(); }
+            var mark = Takeover.Mark(); var moved = false;
+            bool TookOver() => Takeover.HumanActedSince(mark) || Win.Held();
             // What an earlier search left behind would spoil this one.
             if (search && !string.IsNullOrWhiteSpace(was)) { Win.SendInput(4, [Vk(0x11, false), Vk(0x41, false), Vk(0x41, true), Vk(0x11, true)], Marshal.SizeOf<Win.INPUT>()); await Task.Delay(60, c); }
             foreach (var part in Strokes(text))
@@ -265,12 +265,14 @@ public sealed partial class HandsService(IPointer? pointer = null)
         int steps = Math.Clamp(duration / 12, 6, 28);
         var delay = Math.Max(6, duration / steps);
         int lastX = from.X, lastY = from.Y;
+        var mark = Takeover.Mark();
 
         for (int i = 1; i <= steps; i++)
         {
             c.ThrowIfCancellationRequested();
+            if (Takeover.HumanActedSince(mark)) return false; // real physical input (ignores JARVIS's own injected events)
             Win.GetCursorPos(out var cur);
-            if (Math.Abs(cur.X - lastX) + Math.Abs(cur.Y - lastY) > 60) return false; // user actively pulled the mouse away
+            if (!Takeover.Installed && Math.Abs(cur.X - lastX) + Math.Abs(cur.Y - lastY) > 60) return false; // fallback if hook unavailable
             double u = i / (double)steps;
             double e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;
             int nx = (int)Math.Round(from.X + dx * e);

@@ -23,4 +23,12 @@ public class HandsTests
         Assert.Equal((0, 0), HandsService.ScreenPoint(0, 0, 1920, 1080));
         Assert.Equal((1919, 1079), HandsService.ScreenPoint(1000, 1000, 1920, 1080));
     }
+
+    [Fact] public void Takeover_distinguishes_real_human_input_from_injected_events()
+    {
+        Assert.True(Takeover.IsHumanKey(0x00));
+        Assert.False(Takeover.IsHumanKey(0x10)); // LLKHF_INJECTED
+        Assert.True(Takeover.IsHumanMouse(0x00));
+        Assert.False(Takeover.IsHumanMouse(0x01)); // LLMHF_INJECTED
+    }
 }
