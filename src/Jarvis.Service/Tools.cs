@@ -262,7 +262,7 @@ public static class Tools
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
                 var combo = HandsService.Shortcut(Need(e, "keys")); var app = f == null ? "" : Desk.Name(f);
-                var safeKey = !run.Foreign && Onscreen.Wanted(run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
+                var safeKey = !run.Foreign && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
             new("move_cursor", "Smoothly move the mouse cursor (NO click, NO drag) to normalized 0..1000 primary-screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). Use this whenever the user asks to move, hover, point, or sweep the cursor around the screen. Never use drag_at just to move the cursor.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" } }, "x", "y"), async (e, c) =>
@@ -292,7 +292,7 @@ public static class Tools
                 var cnt = btn == "double" ? 2 : 1;
                 var kind = btn == "double" ? "left" : btn;
                 run.Presses++;
-                var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
+                var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent);
                 var res = await Act("input.act", new { x, y, button = btn }, $"Click ({x},{y}) on screen", t => k.Hands.ClickAt(x, y, kind, cnt, t), c, named: okWord);
                 // Auto-verify: push a fresh labeled frame after every click so Gemini immediately sees the real result.
                 if (await Ocr.CaptureGridJpeg(1280, 0.75, c) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
@@ -329,7 +329,7 @@ public static class Tools
                 }
                 var btn = e.Str("button") ?? "left";
                 run.Presses++;
-                var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Recent);
+                var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent);
                 var res = await Act("input.act", new { x1, y1, x2, y2, button = btn }, $"Drag ({x1},{y1}) to ({x2},{y2})", t => k.Hands.DragAt(x1, y1, x2, y2, btn, t), c, named: okWord);
                 if (await Ocr.CaptureGridJpeg(1280, 0.75, c) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
                 {

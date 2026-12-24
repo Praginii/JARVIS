@@ -48,7 +48,12 @@ public static partial class Onscreen
     /// <summary>Whether a minimised app may be brought up. It can hold private chats, so only the owner's own words do that, never something read on a page, and never while the screen is being recorded or shared.</summary>
     public static bool MayRaise(string ownersWords, string app, Quiet mode, bool foreign) => !foreign && mode is not (Quiet.Recording or Quiet.Meeting or Quiet.Privacy) && !Never().IsMatch(ownersWords) && (Wanted(ownersWords) || Fits(app, ownersWords) >= .7);
     /// <summary>Whether the owner's own words ask for something to be pressed, opened or played.</summary>
-    public static bool Wanted(string ownersWords) => Act().IsMatch(ownersWords) && !Never().IsMatch(ownersWords);
+    public static bool Wanted(string ownersWords)
+    {
+        // Strip literal UI button phrases like "Don't Save" / "Do not save" and quoted labels so they never trip the refusal guard.
+        var cleaned = Regex.Replace(ownersWords, @"\b(don'?t|do not)\s+save\b|'[^']{1,30}'|""[^""]{1,30}""", " ", RegexOptions.IgnoreCase);
+        return Act().IsMatch(ownersWords) && !Never().IsMatch(cleaned);
+    }
     [GeneratedRegex(@"(?<!\w)(?:don'?t|do not|never|mat|मत)(?!\w)", RegexOptions.IgnoreCase)] private static partial Regex Never();
 
     static string[] Words(string s) { var b = new StringBuilder(); foreach (var ch in s.Normalize().ToLowerInvariant()) b.Append(char.IsLetterOrDigit(ch) || char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark ? ch : ' '); return b.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries); }

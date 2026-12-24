@@ -204,8 +204,8 @@ public sealed partial class SelfLearner(Kernel k)
         return sb.ToString();
     }
 
-    /// <summary>Runs background self-learning automatically when enough new turns accumulate.</summary>
-    public async Task ReflectIfDueAsync(CancellationToken c = default, int minNewTurns = 10)
+    /// <summary>Runs background self-learning automatically when enough new turns accumulate (conservative to save API quota).</summary>
+    public async Task ReflectIfDueAsync(CancellationToken c = default, int minNewTurns = 25)
     {
         if (Volatile.Read(ref _sinceReflect) < minNewTurns) return;
         await ReflectAsync(maxTurns: 30, c: c);

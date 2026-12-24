@@ -207,13 +207,14 @@ public sealed class Conversation : IVoice, IDisposable
         if (k.Attention.Mode(k.Presence).Mode is not (Quiet.None or Quiet.Break)) return;
         var now = Environment.TickCount64;
         if (now < Interlocked.Read(ref _gridHoldUntil)) return;
-        if (now - _frameAt < 1000 || Interlocked.CompareExchange(ref _framing, 1, 0) != 0) return;
+        // Stream passive vision every 2.5s (and only on pixel changes) to cut API token usage sharply; vision_grid/vision_zoom send crisp frames on demand.
+        if (now - _frameAt < 2500 || Interlocked.CompareExchange(ref _framing, 1, 0) != 0) return;
         _frameAt = now;
         _ = Task.Run(async () =>
         {
             try
             {
-                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 1024, 0.65);
+                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 960, 0.55);
                 if (cap is { } f && _live == l && l.Open) { _frameHash = f.Hash; await l.SendFrame(f.Jpeg); }
             }
             catch (Exception e) { Log.Info("screen vision skipped: " + e.Message); }
@@ -368,7 +369,7 @@ public sealed class Conversation : IVoice, IDisposable
         var p = k.Plan(); var now = k.Clock.Now; var next = p.Outlooks.Where(o => o.Task.Actor == Actor.Owner && o.BlockedBy.Length == 0).OrderBy(o => o.MustStart ?? o.Finish).Take(3).Select(o => o.Task.Title);
         return $"""
             You are the voice of JARVIS, the personal intelligence system of one person{k.Assistant.About}. You are calm, exact and quietly witty, never servile. Call them "{k.Settings.Get("address", "sir")}" occasionally. Your name is said JAR-vis.
-            Speak in short, natural sentences. Mirror their language exactly: English, Hindi, or the Hinglish mix they use, switching when they do. Slow down for names, numbers and dates. Never read out lists, markup or web addresses.
+            Speak in short, natural sentences — NEVER repeat the same sentence or tool result twice (saves API usage and time). Mirror their language exactly: English, Hindi, or the Hinglish mix they use, switching when they do. Slow down for names, numbers and dates. Never read out lists, markup or web addresses.
             It is {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}. Next on their plan: {(next.Any() ? string.Join("; ", next) : "nothing recorded")}.
             You can see the live screen and inside every open app: screen_look lists buttons, videos, links, chats, messages, file names and toolbar icons with numbers; press clicks one by its exact number (0 px error); type_text fills a search box or address bar; hotkey sends shortcuts; scroll moves the page.
             IMPORTANT — Act FIRST, speak AFTER: NEVER say "I am opening it", "done", or "मैंने कर दिया है" BEFORE calling the tool. Call the tool silently first, wait for its result, then report what actually happened in a few words.

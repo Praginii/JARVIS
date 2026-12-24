@@ -79,6 +79,10 @@ public sealed class FreefallTests : IDisposable
     {
         Assert.True(Onscreen.Wanted("माउस पॉइंटर को स्क्रीन के चारों तरफ घुमाइए।"));
         Assert.True(Onscreen.Wanted("drag this shape"));
+        // Quoted button names like 'Don't Save' must NEVER trip the refusal guard!
+        Assert.True(Onscreen.Wanted("कर्सर को 'Don't Save' पर लेकर जाइए और क्लिक कीजिए।"));
+        Assert.True(Onscreen.Wanted("click Don't Save"));
+        Assert.False(Onscreen.Wanted("don't click that button"));
         var run = new Run();
         var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
         Assert.Contains("move_cursor", tools.Keys);
