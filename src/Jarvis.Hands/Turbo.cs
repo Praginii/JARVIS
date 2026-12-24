@@ -188,6 +188,8 @@ public sealed partial class HandsService
                     return new(false, "That field is read-only.");
             }
 
+            if (!await Released(c)) return new(false, StillHeld);
+            var was = el == null ? null : Value(el); var landed = false;
             var prior = Clip.Read();
             var wrote = Clip.Write(text);
             if (!wrote) return new(false, "Windows clipboard is busy; couldn't paste.");
@@ -199,13 +201,14 @@ public sealed partial class HandsService
                 if (Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()) != seq.Length)
                     return new(false, "Windows blocked the paste shortcut.");
                 await Task.Delay(90, c);
+                var now = el == null ? null : Value(el); landed = now != null && now != was && Match.Norm(now).Contains(Match.Norm(text.Length > 200 ? text[..200] : text));
             }
             finally
             {
                 if (prior != null) { await Task.Delay(60, CancellationToken.None); Clip.Write(prior); }
             }
 
-            return new(true, $"Pasted {text.Length} characters.", true, new { characters = text.Length, method = "fast_paste" });
+            return new(true, landed ? $"Pasted {text.Length} characters." : "Pasted, but I couldn't read the field back to check.", landed, new { characters = text.Length, method = "fast_paste" });
         }
         finally { One.Release(); }
     }
@@ -243,15 +246,21 @@ public sealed partial class HandsService
                 "double_click" => [I(0xC001), I(0x0002), I(0x0004), I(0x0002), I(0x0004)],
                 _ => [I(0xC001)],
             };
-            Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>());
+            var before = Snapshot(t.Window); var title = Win.Title(t.Window);
+            if (Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()) != seq.Length) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
             await Task.Delay(act == "hover" ? 200 : 60, c);
             if (act != "hover") Win.SetCursorPos(home.X, home.Y);
+            var seen = await Reacted(t.Window, title, before, 10, c);
             pointer?.Clear();
             _sight = null;
-            return new(true, $"{act.Replace('_', ' ')} on {short_}.", true, new { t.Name, action = act, at = new { x = t.Cx, y = t.Cy } });
+            return new(true, seen ? $"{act.Replace('_', ' ')} on {short_}." : $"I did a {act.Replace('_', ' ')} on {short_}, but I can't see that anything changed.", seen, new { t.Name, action = act, at = new { x = t.Cx, y = t.Cy } });
         }
         finally { One.Release(); }
     }
+
+    /// <summary>Where a 0..1000 point lies on the primary screen, which is the one the picture for the model is taken from.</summary>
+    public static (int X, int Y) ScreenPoint(int normX, int normY, int width, int height) =>
+        ((int)Math.Round(normX / 1000.0 * Math.Max(1, width - 1)), (int)Math.Round(normY / 1000.0 * Math.Max(1, height - 1)));
 
     /// <summary>Moves the real cursor and clicks at normalized 0..1000 screen coordinates (from live screen vision).</summary>
     public async Task<Outcome> ClickAt(int normX, int normY, string button = "left", int count = 1, CancellationToken c = default)
@@ -263,8 +272,7 @@ public sealed partial class HandsService
         try
         {
             int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
-            int sx = vx + (int)Math.Round(normX / 1000.0 * Math.Max(1, vw - 1));
-            int sy = vy + (int)Math.Round(normY / 1000.0 * Math.Max(1, vh - 1));
+            var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
             var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx, Y = sy }), 2);
             if (hit == 0) return new(false, "Nothing is at that point on screen.");
             Guard(hit);
@@ -283,12 +291,13 @@ public sealed partial class HandsService
             Win.INPUT[] seq = count >= 2
                 ? [I(0xC001), I(down), I(up), I(down), I(up)]
                 : [I(0xC001), I(down), I(up)];
+            var before = Snapshot(hit); var title = Win.Title(hit);
             Win.SetCursorPos(sx, sy);
-            Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>());
-            await Task.Delay(80, c);
+            if (Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()) != seq.Length) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
+            var seen = await Reacted(hit, title, before, 10, c);
             pointer?.Clear();
             _sight = null;
-            return new(true, $"Clicked {button} at ({sx}, {sy}) in {Desk.Name(Desk.Of(hit))}.", true, new { x = sx, y = sy, normX, normY, button, count });
+            return new(true, $"Clicked {button} at ({sx}, {sy}) in {Desk.Name(Desk.Of(hit))}" + (seen ? "." : ", but I can't see that anything changed."), seen, new { x = sx, y = sy, normX, normY, button, count });
         }
         finally { One.Release(); }
     }

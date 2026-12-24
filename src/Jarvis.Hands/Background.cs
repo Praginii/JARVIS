@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Interop.UIAutomationClient;
 using Jarvis.Core.Guardian;
 
 namespace Jarvis.Hands;
@@ -46,13 +47,24 @@ public static class Bg
 
     static nint Pack(int x, int y) => ((nint)(short)y << 16) | (nint)(ushort)(short)x;
 
-    static void GuardTarget(nint root)
+    /// <summary>The same refusals as control in front: JARVIS's own windows, higher privileges and protected apps.</summary>
+    static void GuardTarget(nint root) => HandsService.Guard(root);
+
+    /// <summary>
+    /// Windows says which field has the focus only for the window in front, so a background window that shows a
+    /// password box gets no keys at all. If that can't be checked, it gets none either.
+    /// </summary>
+    static bool HasPassword(nint root)
     {
-        if (!HandsService.InputArmed) throw new InvalidOperationException("Control of windows is off in this copy of JARVIS.");
-        var w = Desk.Of(root);
-        if (Desk.Own.Contains(w.Pid)) throw new InvalidOperationException("That's my own window; only you can act there.");
-        if (w.Path == null) throw new InvalidOperationException("That window runs with higher privileges than mine.");
+        try
+        {
+            var shown = Uia.Auto.CreateAndCondition(Uia.Auto.CreatePropertyCondition(UIA_PropertyIds.UIA_IsPasswordPropertyId, true), Uia.Auto.CreatePropertyCondition(UIA_PropertyIds.UIA_IsOffscreenPropertyId, false));
+            return Uia.Auto.ElementFromHandle(root).FindFirst(TreeScope.TreeScope_Descendants, shown) != null;
+        }
+        catch (COMException) { return true; }
     }
+    static readonly Outcome Secret = new(false, "I can't rule out a password field in that window, so I won't send keys to it in the background.");
+    const string Unsure = " Some apps ignore background input, so I can't confirm it worked.";
 
     static bool BelongsTo(nint child, nint root) => child != 0 && (child == root || Win.GetAncestor(child, 2) == root);
 
@@ -124,7 +136,7 @@ public static class Bg
             Win.PostMessage(target, up, 0, lParam);
             if (i == 0 && count > 1) Thread.Sleep(40);
         }
-        return new(true, $"Background {button} click sent to {Desk.Name(Desk.Of(root))} (cursor untouched).", true, new { hwnd = target, pt.X, pt.Y, button, count });
+        return new(true, $"Background {button} click sent to {Desk.Name(Desk.Of(root))}." + Unsure, false, new { hwnd = target, pt.X, pt.Y, button, count });
     }
 
     /// <summary>Scrolls a background window without stealing focus or moving the cursor.</summary>
@@ -135,20 +147,21 @@ public static class Bg
         var delta = (short)((down ? -120 : 120) * Math.Clamp(notches, 1, 10));
         var wParam = (nint)((uint)(ushort)delta << 16);
         Win.PostMessage(target, WM_MOUSEWHEEL, wParam, Pack(screenX, screenY));
-        return new(true, $"Background scrolled {(down ? "down" : "up")} in {Desk.Name(Desk.Of(root))}.", true);
+        return new(true, $"Sent a background scroll {(down ? "down" : "up")} to {Desk.Name(Desk.Of(root))}." + Unsure);
     }
 
     /// <summary>Types UTF-16 text directly into a background window's focused control without stealing focus.</summary>
     public static Outcome Type(nint root, string text)
     {
         GuardTarget(root);
+        if (HasPassword(root)) return Secret;
         var target = ResolveFocus(root);
         foreach (var ch in text)
         {
             if (ch == '\n') { Win.PostMessage(target, WM_KEYDOWN, 0x0D, 0); Win.PostMessage(target, WM_KEYUP, 0x0D, 0); }
-            else if (ch >= ' ') Win.PostMessage(target, WM_CHAR, ch, 0);
+            else if (ch == '\t' || ch >= ' ') Win.PostMessage(target, WM_CHAR, ch, 0);
         }
-        return new(true, $"Typed {text.Length} characters in background ({Desk.Name(Desk.Of(root))}).", true, new { characters = text.Length });
+        return new(true, $"Sent {text.Length} characters to {Desk.Name(Desk.Of(root))} in the background." + Unsure, false, new { characters = text.Length });
     }
 
     /// <summary>Posts a single non-modifier key to a background window. Refuses modifier combos (ctrl/alt/shift/win).</summary>
@@ -160,10 +173,11 @@ public static class Bg
         if (root != 0) GuardTarget(root);
         var target = root == 0 ? 0 : ResolveFocus(root);
         if (target == 0) return new(false, "No target window.");
+        if (HasPassword(root)) return Secret;
         Win.PostMessage(target, WM_KEYDOWN, vk, 0);
         Thread.Sleep(10);
         Win.PostMessage(target, WM_KEYUP, vk, 0);
-        return new(true, $"Sent {keyName} in background.", true, new { key = keyName });
+        return new(true, $"Sent {keyName} in the background." + Unsure, false, new { key = keyName });
     }
 
     /// <summary>Ultra-fast (&lt;1 ms) window signature for step verification and focus-jump detection.</summary>

@@ -121,7 +121,7 @@ public static class Tools
             new("type_text", "Type text into a field of an open app, such as its search box. It never presses Enter or sends.", Obj(new { app = S("the app, if they named one"), text = S("what to type"), field = S("the field's name, if known") }, "text"), (e, c) =>
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no); var n = Need(e, "text"); var app = f == null ? "" : Desk.Name(f); // text the owner dictated word for word may be typed; a line break could send it, so that waits
-                var theirs = !run.Foreign && !n.Contains('\n') && Onscreen.Wanted(run.Recent) && (Onscreen.Fits(n, run.Recent) >= .8 || string.Concat(n.Where(char.IsAsciiDigit)) is { Length: >= 4 } num && string.Concat(run.Recent.Where(char.IsAsciiDigit)).Contains(num));
+                var theirs = !run.Foreign && !n.Contains('\n') && !n.Contains('\t') && Onscreen.Wanted(run.Recent) && (Onscreen.Fits(n, run.Recent) >= .8 || string.Concat(n.Where(char.IsAsciiDigit)) is { Length: >= 4 } num && string.Concat(run.Recent.Where(char.IsAsciiDigit)).Contains(num));
                 return Act("input.act", new { app, type = n, field = e.Str("field") }, $"Type “{(n.Length > 50 ? n[..50] + "…" : n)}” in {app}", t => k.Hands.Type(n, e.Str("field"), f?.Handle ?? 0, t), c, named: theirs);
             }),
             new("videos_latest", "The newest uploads of one YouTube channel, with links. Use page_open on a link to play it.", Obj(new { channel = S("its name or @handle") }, "channel"), async (e, c) => { var v = await Tube.Newest(k, Need(e, "channel"), c); return v.Count == 0 ? "I can't tell which channel that is. Ask for its @name." : Wrap("YouTube", string.Join("\n", v.Take(8).Select(x => $"{x.Title} | {x.Channel} | {x.At.LocalDateTime:d MMM yyyy}{(x.Short ? " | Short" : "")} | {x.Url}"))); }),
@@ -242,11 +242,11 @@ public static class Tools
             new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5'. System shortcuts using Ctrl+Alt or Win are blocked.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
-                var combo = Need(e, "keys").Trim().ToLowerInvariant(); var app = f == null ? "" : Desk.Name(f);
+                var combo = HandsService.Shortcut(Need(e, "keys")); var app = f == null ? "" : Desk.Name(f);
                 var safeKey = !run.Foreign && Onscreen.Wanted(run.Recent) && combo is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
-            new("click_at", "Move the real mouse cursor and click at normalized 0..1000 screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). Use this when a button/link is visible in the live screen stream but not in screen_look. Prefer screen_look + press first for labelled controls, and use click_at as fallback.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
+            new("click_at", "Move the real mouse cursor and click at normalized 0..1000 coordinates of the primary screen (0,0 = top-left, 1000,1000 = bottom-right). Use this when a button/link is visible in the live screen stream but not in screen_look. Prefer screen_look + press first for labelled controls, and use click_at as fallback.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
             {
                 var x = (int)(e.Num("x") ?? -1); var y = (int)(e.Num("y") ?? -1);
                 var btn = e.Str("button") ?? "left";
@@ -303,7 +303,7 @@ public static class Tools
                 if (action is "type" or "key")
                 {
                     var val = Need(e, "text");
-                    var theirs = !run.Foreign && !val.Contains('\n') && Onscreen.Wanted(run.Recent);
+                    var theirs = !run.Foreign && !val.Contains('\n') && !val.Contains('\t') && Onscreen.Wanted(run.Recent);
                     return await Act("input.act", new { app, bg = action, valLength = val.Length }, $"Background {action} in {app}", _ => Task.FromResult(action == "type" ? Bg.Type(f.Handle, val) : Bg.Key(f.Handle, val)), c, named: theirs);
                 }
                 var t = e.Num("number") is { } at ? await Task.Run(() => k.Hands.Numbered((int)at), c) : null;
@@ -339,11 +339,11 @@ public static class Tools
                             break;
                         case "hotkey":
                             var hw = Where(st); var happ = hw == null ? "" : Desk.Name(hw);
-                            res = await Act("input.act", new { app = happ, keys = target }, $"Press {target} in {happ}", t => k.Hands.Keys(target, hw?.Handle ?? 0, t), c, named: !run.Foreign && Onscreen.Wanted(run.Recent) && target.ToLowerInvariant() is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter"));
+                            res = await Act("input.act", new { app = happ, keys = target }, $"Press {target} in {happ}", t => k.Hands.Keys(target, hw?.Handle ?? 0, t), c, named: !run.Foreign && Onscreen.Wanted(run.Recent) && HandsService.Shortcut(target) is not ("ctrl+w" or "alt+f4" or "delete" or "shift+delete" or "ctrl+enter"));
                             break;
                         case "type":
                             var tw = Where(st); var tapp = tw == null ? "" : Desk.Name(tw);
-                            res = await Act("input.act", new { app = tapp, type = target }, $"Type in {tapp}", t => k.Hands.Type(target, null, tw?.Handle ?? 0, t), c, named: !run.Foreign && !target.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(target, run.Recent) >= .8);
+                            res = await Act("input.act", new { app = tapp, type = target }, $"Type in {tapp}", t => k.Hands.Type(target, null, tw?.Handle ?? 0, t), c, named: !run.Foreign && !target.Contains('\n') && !target.Contains('\t') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(target, run.Recent) >= .8);
                             break;
                         case "paste":
                             var pw = Where(st); var papp = pw == null ? "" : Desk.Name(pw);

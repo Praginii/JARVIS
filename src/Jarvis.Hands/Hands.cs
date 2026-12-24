@@ -33,7 +33,7 @@ public sealed partial class HandsService(IPointer? pointer = null)
     static readonly string[] Protected = ["consent", "credentialuibroker", "logonui", "1password", "bitwarden", "keepass", "keepassxc", "windowssecurity", "sechealthui", "easyanticheat", "beservice", "vgtray", "lockapp"];
     static readonly SemaphoreSlim One = new(1);
 
-    static void Guard(nint h)
+    internal static void Guard(nint h)
     {
         if (!InputArmed) throw new InvalidOperationException("Control of windows is off in this copy of JARVIS.");
         var w = Desk.Of(h);
@@ -125,7 +125,7 @@ public sealed partial class HandsService(IPointer? pointer = null)
             if (!Still(t)) { pointer?.Clear(); return new(false, $"“{short_}” moved or changed before I could press it, so I didn't."); }
             c.ThrowIfCancellationRequested(); pointer?.Press();
             var own = t.Element != null && t.Kind is not ("row" or "text") && Invoke(t.Element); if (!own && !await Click(t, c)) { pointer?.Clear(); throw new InvalidOperationException("Something is covering it."); } var how = own ? "its own action" : "a click"; _sight = null;
-            async Task<bool> Changed(int n) { for (int i = 0; i < n; i++) { await Task.Delay(110, c); if (Win.Title(t.Window) != title || Win.GetForegroundWindow() != t.Window || Snapshot(t.Window) != before) return true; } return false; }
+            Task<bool> Changed(int n) => Reacted(t.Window, title, before, n, c);
             var seen = await Changed(own && t.Kind == "link" ? 10 : 14);
             // Some pages only answer a real click. Opening the same link again is harmless; pressing a button twice might not be.
             if (!seen && own && t.Kind is ("link" or "item") && Still(t) && await Click(t, c)) { how = "a click"; seen = await Changed(14); }
@@ -144,6 +144,22 @@ public sealed partial class HandsService(IPointer? pointer = null)
         return new(true, $"{t.Name} is here.", true, new { t.Name, t.Kind, t.X, t.Y, t.W, t.H, found = t.Method });
     }
 
+    /// <summary>Waits for the owner to let go, so a held Ctrl or Alt can't turn one shortcut into another.</summary>
+    static async Task<bool> Released(CancellationToken c) { for (int i = 0; i < 40 && Win.Held(); i++) await Task.Delay(50, c); return !Win.Held(); }
+    const string StillHeld = "A key or mouse button is still held down, so I didn't do it.";
+
+    /// <summary>Text in the pieces it is typed in. Tab and Enter go alone, because either can move to another field.</summary>
+    public static IEnumerable<string> Strokes(string text)
+    {
+        var piece = new System.Text.StringBuilder();
+        foreach (var ch in text)
+        {
+            if (ch is '\t' or '\n') { if (piece.Length > 0) { yield return piece.ToString(); piece.Clear(); } yield return ch.ToString(); }
+            else if (ch >= ' ') { piece.Append(ch); if (piece.Length == 24) { yield return piece.ToString(); piece.Clear(); } }
+        }
+        if (piece.Length > 0) yield return piece.ToString();
+    }
+
     public async Task<Outcome> Type(string text, string? field = null, nint window = 0, CancellationToken c = default)
     {
         await One.WaitAsync(c);
@@ -156,16 +172,22 @@ public sealed partial class HandsService(IPointer? pointer = null)
             if (el == null) return new(false, "Nothing is ready to receive text.");
             if (el.CurrentIsPassword != 0) return new(false, "That's a password field. Please type it yourself.");
             if (el.GetCurrentPattern(UIA_PatternIds.UIA_ValuePatternId) is IUIAutomationValuePattern { CurrentIsReadOnly: not 0 }) return new(false, "That field is read-only.");
-            var was = Value(el); var last = Win.LastInput();
+            var was = Value(el);
+            if (!await Released(c)) return new(false, StillHeld);
+            Win.GetCursorPos(out var rest); var moved = false;
+            bool TookOver() { Win.GetCursorPos(out var p); return Math.Abs(p.X - rest.X) + Math.Abs(p.Y - rest.Y) > 24 || Win.Held(); }
             // What an earlier search left behind would spoil this one.
             if (search && !string.IsNullOrWhiteSpace(was)) { Win.SendInput(4, [Vk(0x11, false), Vk(0x41, false), Vk(0x41, true), Vk(0x11, true)], Marshal.SizeOf<Win.INPUT>()); await Task.Delay(60, c); }
-            foreach (var part in text.Chunk(24))
+            foreach (var part in Strokes(text))
             {
                 c.ThrowIfCancellationRequested();
+                if (TookOver()) return new(false, "You took over, so I stopped typing. Some of the text may already be there.");
+                if (moved) { try { if (Uia.Auto.GetFocusedElement().CurrentIsPassword != 0) return new(false, "I reached a password field, so I stopped. Please type it yourself."); } catch (COMException) { return new(false, "I couldn't tell which field came next, so I stopped."); } }
+                moved = part is "\t" or "\n";
                 if (Win.GetForegroundWindow() != h) return new(false, "The window changed while I was typing, so I stopped.");
-                var keys = new List<Win.INPUT>(); foreach (var ch in part) if (ch == '\n') { keys.Add(Vk(0x0D, false)); keys.Add(Vk(0x0D, true)); } else if (ch >= ' ') { keys.Add(Uni(ch, false)); keys.Add(Uni(ch, true)); }
+                var keys = new List<Win.INPUT>(); foreach (var ch in part) if (ch is '\t' or '\n') { var key = (ushort)(ch == '\t' ? 0x09 : 0x0D); keys.Add(Vk(key, false)); keys.Add(Vk(key, true)); } else { keys.Add(Uni(ch, false)); keys.Add(Uni(ch, true)); }
                 if (Win.SendInput((uint)keys.Count, [.. keys], Marshal.SizeOf<Win.INPUT>()) != keys.Count) return new(false, "Windows blocked the keystrokes.");
-                await Task.Delay(18, c);
+                await Task.Delay(moved ? 60 : 18, c);
             }
             await Task.Delay(140, c); pointer?.Clear(); var now = Value(el); var ok = now != null && now != was && Match.Norm(now).Contains(Match.Norm(text.Length > 200 ? text[..200] : text));
             return new(true, ok ? "Typed." : "Typed, but I couldn't read the field back to check.", ok, new { characters = text.Length });
@@ -176,13 +198,20 @@ public sealed partial class HandsService(IPointer? pointer = null)
     /// <summary>Presses a key combination such as ctrl+s. Combinations that answer JARVIS's own questions are refused.</summary>
     public async Task<Outcome> Keys(string combo, nint window = 0, CancellationToken c = default)
     {
-        var names = combo.ToLowerInvariant().Split('+', StringSplitOptions.TrimEntries); var h = window != 0 ? window : Win.GetForegroundWindow(); Guard(h);
+        combo = Shortcut(combo); var names = combo.Split('+'); var h = window != 0 ? window : Win.GetForegroundWindow(); Guard(h);
         if (names.Contains("ctrl") && names.Contains("alt") || names.Contains("win")) return new(false, "I don't press system or approval shortcuts.");
-        var vk = names.Select(n => n switch { "ctrl" => 0x11, "shift" => 0x10, "alt" => 0x12, "enter" => 0x0D, "tab" => 9, "esc" => 0x1B, "space" => 0x20, "backspace" => 8, "delete" => 0x2E, "home" => 0x24, "end" => 0x23, "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27, "pageup" => 0x21, "plus" => 0xBB, "minus" => 0xBD, "period" => 0xBE, "comma" => 0xBC, "slash" => 0xBF, "pagedown" => 0x22, "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B, [>= 'a' and <= 'z' or >= '0' and <= '9'] => char.ToUpperInvariant(n[0]), ['f', >= '1' and <= '9'] => 0x6F + (n[1] - '0'), _ => throw new ArgumentException($"I don't know the key “{n}”.") }).Select(v => (ushort)v).ToArray();
+        var vk = names.Select(n => n switch { "ctrl" => 0x11, "shift" => 0x10, "alt" => 0x12, "enter" => 0x0D, "tab" => 9, "esc" => 0x1B, "space" => 0x20, "backspace" => 8, "delete" => 0x2E, "insert" => 0x2D, "home" => 0x24, "end" => 0x23, "up" => 0x26, "down" => 0x28, "left" => 0x25, "right" => 0x27, "pageup" => 0x21, "plus" => 0xBB, "minus" => 0xBD, "period" => 0xBE, "comma" => 0xBC, "slash" => 0xBF, "pagedown" => 0x22, "f10" => 0x79, "f11" => 0x7A, "f12" => 0x7B, [>= 'a' and <= 'z' or >= '0' and <= '9'] => char.ToUpperInvariant(n[0]), ['f', >= '1' and <= '9'] => 0x6F + (n[1] - '0'), _ => throw new ArgumentException($"I don't know the key “{n}”.") }).Select(v => (ushort)v).ToArray();
         if (window != 0 && !await Desk.Focus(h, c)) return new(false, "I couldn't bring that window to the front.");
+        if (!await Released(c)) return new(false, StillHeld);
         var before = Snapshot(h); var seq = vk.Select(v => Vk(v, false)).Concat(vk.Reverse().Select(v => Vk(v, true))).ToArray(); Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()); await Task.Delay(250, c);
         return new(true, $"Pressed {combo}.", Snapshot(Win.GetForegroundWindow()) != before, new { combo });
     }
+
+    /// <summary>One spelling for each shortcut, so a safety check can't be passed by saying "control" for "ctrl".</summary>
+    public static string Shortcut(string combo) => string.Join('+', combo.ToLowerInvariant().Split('+', StringSplitOptions.TrimEntries).Select(n => n.Replace(" ", "") switch
+    {
+        "control" => "ctrl", "windows" or "meta" or "cmd" => "win", "escape" => "esc", "return" => "enter", "del" => "delete", "ins" => "insert", "pgup" => "pageup", "pgdn" => "pagedown", "spacebar" => "space", var k => k,
+    }));
 
     static Win.INPUT Uni(char ch, bool up) => new() { Type = 1, K = new() { Scan = ch, Flags = 4u | (up ? 2u : 0) } };
     static Win.INPUT Vk(ushort v, bool up) => new() { Type = 1, K = new() { Vk = v, Flags = (up ? 2u : 0) | (v is >= 0x21 and <= 0x2E ? 1u : 0) } };
@@ -221,6 +250,13 @@ public sealed partial class HandsService(IPointer? pointer = null)
         var m = new Win.MOUSEINPUT { X = (int)(((p.X - vx) * 65536L + vw / 2) / vw), Y = (int)(((p.Y - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
         Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };
         Win.SendInput(3, [I(0xC001), I(0x0002), I(0x0004)], Marshal.SizeOf<Win.INPUT>()); await Task.Delay(50, c); Win.SetCursorPos(home.X, home.Y); return true;
+    }
+
+    /// <summary>Watches for a moment for the window to answer a press.</summary>
+    static async Task<bool> Reacted(nint window, string title, string before, int tries, CancellationToken c)
+    {
+        for (int i = 0; i < tries; i++) { await Task.Delay(110, c); if (Win.Title(window) != title || Win.GetForegroundWindow() != window || Snapshot(window) != before) return true; }
+        return false;
     }
 
     /// <summary>A cheap fingerprint of what a window shows, so "did it work?" has an answer.</summary>

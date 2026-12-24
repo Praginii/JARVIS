@@ -11,6 +11,11 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Late reminders say so in Hindi and Hinglish too, and a wake-up no longer reads out an empty reminder.
 - Outside content can no longer overwrite a fact you repeated yourself.
 - A database busy at the start of a transaction no longer disables later transactions.
+- Background control now refuses protected apps, and sends no keys to a window showing a password field.
+- "Click at a point" lands correctly with more than one monitor.
+- Clicks, pastes and background actions are no longer reported as confirmed when nothing was checked.
+- Typing keeps Tab characters, stops if you use the mouse or keyboard, and waits for held keys to be released.
+- Shortcuts written as "control", "escape" or "return" work, and get the same safety checks.
 
 ## 0.9.0, December 2026
 

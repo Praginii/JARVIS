@@ -38,6 +38,14 @@ static class Win
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+    /// <summary>Whether an ordinary key or mouse button is down. What JARVIS sends is released at once, so this is the owner.</summary>
+    public static bool Held()
+    {
+        foreach (var (from, to) in new[] { (1, 2), (4, 6), (0x08, 0x39), (0x41, 0x5D), (0x60, 0x87), (0xA0, 0xA5), (0xBA, 0xDF) })
+            for (int vk = from; vk <= to; vk++) if ((GetAsyncKeyState(vk) & 0x8000) != 0) return true;
+        return false;
+    }
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(nint h, int a, out int v, int s);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(nint c);
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);
