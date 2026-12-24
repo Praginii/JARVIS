@@ -39,6 +39,28 @@ static class Win
     [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
     [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+
+    /// <summary>Converts physical screen coordinates to exact Win32 SendInput absolute virtual-desktop coordinates (0..65535).</summary>
+    public static MOUSEINPUT AbsMouse(int sx, int sy, uint flags)
+    {
+        int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
+        int ax = (int)Math.Clamp(Math.Round((sx - vx) * 65535.0 / Math.Max(1, vw - 1)), 0, 65535);
+        int ay = (int)Math.Clamp(Math.Round((sy - vy) * 65535.0 / Math.Max(1, vh - 1)), 0, 65535);
+        return new MOUSEINPUT { X = ax, Y = ay, Flags = flags | 0xC000u }; // MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
+    }
+
+    public static bool SendMouse(params INPUT[] seq) => seq.Length > 0 && SendInput((uint)seq.Length, seq, Marshal.SizeOf<INPUT>()) == seq.Length;
+
+    /// <summary>True if the screen point belongs to the target window (handles Chromium/UWP owned child windows properly).</summary>
+    public static bool PointBelongsTo(Point p, nint window)
+    {
+        var hit = WindowFromPoint(p);
+        if (hit == 0) return false;
+        if (hit == window || GetAncestor(hit, 2) == window || GetAncestor(hit, 3) == window) return true;
+        var winPid = Pid(window);
+        return winPid != 0 && Pid(hit) == winPid;
+    }
+
     /// <summary>Whether an ordinary key or mouse button is down. What JARVIS sends is released at once, so this is the owner.</summary>
     public static bool Held()
     {

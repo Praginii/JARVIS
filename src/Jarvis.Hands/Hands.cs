@@ -244,12 +244,43 @@ public sealed partial class HandsService(IPointer? pointer = null)
     {
         if (!await Desk.Focus(t.Window, c)) return false; var p = new Point { X = t.Cx, Y = t.Cy }; var free = false;
         // Something small may lie over its middle while the rest of it can still be pressed.
-        foreach (var (fx, fy) in new[] { (.5, .5), (.25, .5), (.75, .5), (.12, .5), (.5, .25), (.5, .75) }) { p = new() { X = t.X + (int)(t.W * fx), Y = t.Y + (int)(t.H * fy) }; if (free = Win.GetAncestor(Win.WindowFromPoint(p), 2) == t.Window) break; }
-        if (!free) return false; // another window is on top there
-        Win.GetCursorPos(out var home); int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
-        var m = new Win.MOUSEINPUT { X = (int)(((p.X - vx) * 65536L + vw / 2) / vw), Y = (int)(((p.Y - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
-        Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };
-        Win.SendInput(3, [I(0xC001), I(0x0002), I(0x0004)], Marshal.SizeOf<Win.INPUT>()); await Task.Delay(50, c); Win.SetCursorPos(home.X, home.Y); return true;
+        foreach (var (fx, fy) in new[] { (.5, .5), (.25, .5), (.75, .5), (.12, .5), (.5, .25), (.5, .75) }) { p = new() { X = t.X + (int)(t.W * fx), Y = t.Y + (int)(t.H * fy) }; if (free = Win.PointBelongsTo(p, t.Window)) break; }
+        if (!free) return false; // another app's window is on top there
+        if (!await Released(c)) return false;
+        Win.GetCursorPos(out var home);
+        await Glide(p.X, p.Y, 200, c);
+        Win.INPUT I(uint f) => new() { Type = 0, M = Win.AbsMouse(p.X, p.Y, f) };
+        if (!Win.SendMouse(I(0x0001), I(0x0002), I(0x0004))) return false;
+        await Task.Delay(50, c); Win.SetCursorPos(home.X, home.Y); return true;
+    }
+
+    /// <summary>Smoothly glides the real Windows cursor along an ease-in-out cubic curve. Yields immediately if the user takes over.</summary>
+    internal static async Task<bool> Glide(int toX, int toY, int maxMs, CancellationToken c)
+    {
+        Win.GetCursorPos(out var from);
+        double dx = toX - from.X, dy = toY - from.Y;
+        double dist = Math.Sqrt(dx * dx + dy * dy);
+        if (dist < 4) { Win.SetCursorPos(toX, toY); return true; }
+        int duration = (int)Math.Clamp(80 + dist * 0.16, 90, Math.Max(90, maxMs));
+        int steps = Math.Clamp(duration / 12, 6, 28);
+        var delay = Math.Max(6, duration / steps);
+        int lastX = from.X, lastY = from.Y;
+
+        for (int i = 1; i <= steps; i++)
+        {
+            c.ThrowIfCancellationRequested();
+            Win.GetCursorPos(out var cur);
+            if (Math.Abs(cur.X - lastX) + Math.Abs(cur.Y - lastY) > 60) return false; // user actively pulled the mouse away
+            double u = i / (double)steps;
+            double e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;
+            int nx = (int)Math.Round(from.X + dx * e);
+            int ny = (int)Math.Round(from.Y + dy * e);
+            Win.SetCursorPos(nx, ny);
+            lastX = nx; lastY = ny;
+            await Task.Delay(delay, c);
+        }
+        Win.SetCursorPos(toX, toY);
+        return true;
     }
 
     /// <summary>Watches for a moment for the window to answer a press.</summary>

@@ -232,22 +232,22 @@ public sealed partial class HandsService
             if (!Still(t)) { pointer?.Clear(); return new(false, $"“{short_}” moved before I could act on it."); }
 
             var p = new Point { X = t.Cx, Y = t.Cy };
-            if (Win.GetAncestor(Win.WindowFromPoint(p), 2) != t.Window) { pointer?.Clear(); return new(false, "Something is covering it."); }
+            if (!Win.PointBelongsTo(p, t.Window)) { pointer?.Clear(); return new(false, "Something is covering it."); }
+            if (!await Released(c)) { pointer?.Clear(); return new(false, StillHeld); }
 
             Win.GetCursorPos(out var home);
-            int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
-            var m = new Win.MOUSEINPUT { X = (int)(((p.X - vx) * 65536L + vw / 2) / vw), Y = (int)(((p.Y - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
-            Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };
+            if (!await Glide(p.X, p.Y, 220, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+            Win.INPUT I(uint f) => new() { Type = 0, M = Win.AbsMouse(p.X, p.Y, f) };
 
             Win.INPUT[] seq = act switch
             {
-                "right_click" => [I(0xC001), I(0x0008), I(0x0010)],
-                "middle_click" => [I(0xC001), I(0x0020), I(0x0040)],
-                "double_click" => [I(0xC001), I(0x0002), I(0x0004), I(0x0002), I(0x0004)],
-                _ => [I(0xC001)],
+                "right_click" => [I(0x0001), I(0x0008), I(0x0010)],
+                "middle_click" => [I(0x0001), I(0x0020), I(0x0040)],
+                "double_click" => [I(0x0001), I(0x0002), I(0x0004), I(0x0002), I(0x0004)],
+                _ => [I(0x0001)],
             };
             var before = Snapshot(t.Window); var title = Win.Title(t.Window);
-            if (Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()) != seq.Length) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
+            if (!Win.SendMouse(seq)) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
             await Task.Delay(act == "hover" ? 200 : 60, c);
             if (act != "hover") Win.SetCursorPos(home.X, home.Y);
             var seen = await Reacted(t.Window, title, before, 10, c);
@@ -262,7 +262,7 @@ public sealed partial class HandsService
     public static (int X, int Y) ScreenPoint(int normX, int normY, int width, int height) =>
         ((int)Math.Round(normX / 1000.0 * Math.Max(1, width - 1)), (int)Math.Round(normY / 1000.0 * Math.Max(1, height - 1)));
 
-    /// <summary>Moves the real cursor and clicks at normalized 0..1000 screen coordinates (from live screen vision).</summary>
+    /// <summary>Moves the real cursor smoothly and clicks at normalized 0..1000 primary-screen coordinates (from live screen vision).</summary>
     public async Task<Outcome> ClickAt(int normX, int normY, string button = "left", int count = 1, CancellationToken c = default)
     {
         if (normX is < 0 or > 1000 || normY is < 0 or > 1000)
@@ -271,17 +271,21 @@ public sealed partial class HandsService
         await One.WaitAsync(c);
         try
         {
-            int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
             var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
             var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx, Y = sy }), 2);
             if (hit == 0) return new(false, "Nothing is at that point on screen.");
             Guard(hit);
             if (!await Desk.Focus(hit, c)) return new(false, "I couldn't bring that window to the front.");
+            if (!await Released(c)) return new(false, StillHeld);
 
-            if (pointer != null) { await Task.Delay(Math.Min(pointer.Move(sx, sy), 220) + 20, c); }
+            if (pointer != null)
+            {
+                pointer.Mark("box", new Target("", "point", sx - 24, sy - 24, 48, 48, 1, "vision") { Window = hit }, null);
+                pointer.Move(sx, sy);
+            }
+            if (!await Glide(sx, sy, 260, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
 
-            var m = new Win.MOUSEINPUT { X = (int)(((sx - vx) * 65536L + vw / 2) / vw), Y = (int)(((sy - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
-            Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };
+            Win.INPUT I(uint f) => new() { Type = 0, M = Win.AbsMouse(sx, sy, f) };
             var (down, up) = button.ToLowerInvariant() switch
             {
                 "right" or "right_click" => (0x0008u, 0x0010u),
@@ -289,11 +293,11 @@ public sealed partial class HandsService
                 _ => (0x0002u, 0x0004u),
             };
             Win.INPUT[] seq = count >= 2
-                ? [I(0xC001), I(down), I(up), I(down), I(up)]
-                : [I(0xC001), I(down), I(up)];
+                ? [I(0x0001), I(down), I(up), I(down), I(up)]
+                : [I(0x0001), I(down), I(up)];
             var before = Snapshot(hit); var title = Win.Title(hit);
-            Win.SetCursorPos(sx, sy);
-            if (Win.SendInput((uint)seq.Length, seq, Marshal.SizeOf<Win.INPUT>()) != seq.Length) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
+            pointer?.Press();
+            if (!Win.SendMouse(seq)) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
             var seen = await Reacted(hit, title, before, 10, c);
             pointer?.Clear();
             _sight = null;

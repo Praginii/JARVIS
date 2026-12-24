@@ -10,7 +10,7 @@ namespace Jarvis.Spatial;
 /// <summary>What happens when something is pressed, said, or reported by the core.</summary>
 public sealed partial class App
 {
-    Vector2? _gaze, _cursor, _cursorTo; Vector2 _cursorFrom; float _cursorT, _press = -1, _markAge; (float X, float Y, float W, float H, string? L)? _mark;
+    Vector2? _gaze, _cursor, _cursorTo; Vector2 _cursorFrom; float _cursorT, _cursorDur = .26f, _press = -1, _markAge; (float X, float Y, float W, float H, string? L)? _mark;
 
     void Boot() { CloseAll(); Hud(false); _hidden = false; _greeted = false; _eye.X.Jump(_w / 2f); _eye.Y.Jump(_h * .45f); _eye.R.Jump(168); _eye.Look(0, 0); _eye.Boot(_still ? null : _s.Play("startup")); }
     void Reached(string what)
@@ -111,7 +111,7 @@ public sealed partial class App
             m = true; if (Of("steps") is not Steps { Leaving: < 0 } s) { _demoSteps = 0; _mark = null; _cursor = _cursorTo = null; }
             else if (_now > _demoAt) { s.At++; _demoSteps--; _demoAt = _now + 1.2; if (_demoSteps == 0) { _s.Play("done"); _mark = null; _cursor = _cursorTo = null; s.Until = _now + 6; } else { _s.Play("tick"); Demonstrate(s.At); } }
         }
-        if (_cursorTo is { } to) { _cursorT += dt; var q = Mo.Ease(_cursorT / .7f); _cursor = Vector2.Lerp(_cursorFrom, to, q) + new Vector2(0, -28 * MathF.Sin(q * MathF.PI)); m = true; if (_cursorT >= .7f) _cursorTo = null; }
+        if (_cursorTo is { } to) { _cursorT += dt; var dur = MathF.Max(.12f, _cursorDur); var q = Mo.Ease(_cursorT / dur); _cursor = Vector2.Lerp(_cursorFrom, to, q) + new Vector2(0, -18 * MathF.Sin(q * MathF.PI)); m = true; if (_cursorT >= dur) { _cursor = to; _cursorTo = null; } }
         if (_cursor != null || _mark != null || _leaveAt > 0) { m = true; _wheelAge += dt; if (_leaveAt > 0 && _now > _leaveAt) { _leaveAt = 0; _mark = null; _cursor = _cursorTo = null; _wheel = 0; } }
         if (_held) { if (_eye.State != State.Ambient || _eye.Changing) _heldAt = _now; var was = _eye.Parked; _eye.Parked = _now - _heldAt > 20; var rest = Resting; if (rest != _rested) { _rested = rest; Home(); m = true; } m |= was != _eye.Parked || !rest; } else _eye.Parked = _rested = false;
         if (_press >= 0) { m = true; if ((_press += dt) > .5f) _press = -1; }
@@ -209,7 +209,7 @@ public sealed partial class App
             case "eye": _e.Original = d.Str("kind") == "original"; break;
             case "sharingan": Sharingan(d.Bool("on") == true, d.Str("clip"), (float)(d.Num("gain") ?? .9)); break;
             case "pointer.scroll": _leaveAt = 0; _wheel = d.Bool("down") == true ? 1 : -1; _wheelAge = 0; break;
-            case "pointer.move": if (_hud) Hud(false); _leaveAt = 0; _cursorFrom = _cursor ?? new(_eye.X.V, _eye.Y.V); _cursorTo = new((float)d.Num("x")!, (float)d.Num("y")!); _cursorT = 0; break;
+            case "pointer.move": if (_hud) Hud(false); _leaveAt = 0; _cursorFrom = _cursor ?? new(_eye.X.V, _eye.Y.V); _cursorTo = new((float)d.Num("x")!, (float)d.Num("y")!); _cursorDur = Math.Clamp((float)(d.Num("ms") ?? 240) / 1000f, .12f, .72f); _cursorT = 0; break;
             case "pointer.press": _press = 0; break;
             case "pointer.mark": if (_hud) Hud(false); _leaveAt = 0; _markKind = d.Str("kind") ?? "box"; _mark = ((float)d.Num("x")!, (float)d.Num("y")!, (float)d.Num("w")!, (float)d.Num("h")!, d.Str("label")); _markAge = 0; break;
             case "pointer.clear": if (d.Bool("now") == true) { _leaveAt = 0; _mark = null; _cursor = _cursorTo = null; } else if (_cursor != null || _mark != null) _leaveAt = _now + (_cursor != null ? 1.8 : Math.Max(.35, 1.0 - _markAge)); break; // it lingers a moment, so the owner sees where it worked
