@@ -100,6 +100,35 @@ public static class Ocr
         finally { DeleteObject(bmp); DeleteDC(dc); _ = ReleaseDC(0, sc); }
     }
 
+    /// <summary>Captures the primary screen as a downscaled JPEG if pixels changed since <paramref name="lastHash"/>. Zero extra dependencies.</summary>
+    public static async Task<(byte[] Jpeg, ulong Hash)?> CaptureJpeg(ulong lastHash, int maxWidth = 960, double quality = 0.6, CancellationToken c = default)
+    {
+        int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
+        if (w < 64 || h < 64) return null;
+        var px = await Task.Run(() => Grab(0, 0, w, h), c);
+        // Fast sampled FNV-1a hash across pixels (<0.1 ms) to skip encoding unchanged frames.
+        ulong hash = 14695981039346656037UL;
+        int stride = Math.Max(4, (px.Length / 4096) & ~3);
+        for (int i = 0; i < px.Length; i += stride) { hash ^= px[i]; hash *= 1099511628211UL; hash ^= px[i + 1]; hash *= 1099511628211UL; hash ^= px[i + 2]; hash *= 1099511628211UL; }
+        if (hash == lastHash) return null;
+
+        uint tw = (uint)Math.Min(w, maxWidth), th = (uint)Math.Max(1, Math.Round(h * (tw / (double)w)));
+        using var bmp = SoftwareBitmap.CreateCopyFromBuffer(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(px), BitmapPixelFormat.Bgra8, w, h, BitmapAlphaMode.Ignore);
+        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+        var props = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(quality, Windows.Foundation.PropertyType.Single) };
+        var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, stream, props).AsTask(c);
+        enc.SetSoftwareBitmap(bmp);
+        enc.BitmapTransform.ScaledWidth = tw;
+        enc.BitmapTransform.ScaledHeight = th;
+        enc.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Linear;
+        await enc.FlushAsync().AsTask(c);
+        var buf = new byte[stream.Size];
+        using var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
+        await reader.LoadAsync((uint)buf.Length).AsTask(c);
+        reader.ReadBytes(buf);
+        return (buf, hash);
+    }
+
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
     /// <summary>Saves the main screen as a picture. It never replaces a file.</summary>
     public static async Task Save(string path)

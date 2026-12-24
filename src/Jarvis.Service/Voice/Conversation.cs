@@ -173,6 +173,27 @@ public sealed class Conversation : IVoice, IDisposable
         CancellationTokenSource? c; (int Tab, int Card)? at; lock (_tours) { c = _tour; at = _telling; _telling = null; } if (c != null && at is { } p) _ = Task.Delay(TimeSpan.FromSeconds(Math.Max(0, ahead - .25)), c.Token).ContinueWith(t => { if (!t.IsCanceled) k.Explainer.Point(p.Tab, p.Card); }, TaskScheduler.Default);
     }
 
+    long _frameAt; ulong _frameHash; int _framing;
+    void StreamScreen()
+    {
+        if (_live is not { Open: true } l || State is not (Talk.Listening or Talk.Speaking or Talk.Thinking)) return;
+        if (k.Settings.Get("voice.vision", "true") == "false") return;
+        if (k.Attention.Mode(k.Presence).Mode is not (Quiet.None or Quiet.Break)) return;
+        var now = Environment.TickCount64;
+        if (now - _frameAt < 1000 || Interlocked.CompareExchange(ref _framing, 1, 0) != 0) return;
+        _frameAt = now;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 960, 0.55);
+                if (cap is { } f && _live == l && l.Open) { _frameHash = f.Hash; await l.SendFrame(f.Jpeg); }
+            }
+            catch (Exception e) { Log.Info("screen vision skipped: " + e.Message); }
+            finally { Interlocked.Exchange(ref _framing, 0); }
+        });
+    }
+
     void Tick()
     {
         if (_gone) return;
@@ -180,6 +201,7 @@ public sealed class Conversation : IVoice, IDisposable
         {
             if (State == Talk.Speaking || State == Talk.Thinking || _ears?.Hearing == true) _until = DateTime.UtcNow.AddSeconds(Math.Max(5, k.Settings.Number("voice.followup", 8)));
             Reopen(); if (State == Talk.Listening && DateTime.UtcNow > _until) Rest();
+            StreamScreen();
             if (_live is { Open: true } l && State is Talk.Off or Talk.Waiting && DateTime.UtcNow > _until.AddSeconds(50)) { _live?.Close(); _live = null; } // a forgotten session would spend the free allowance
             if (State is Talk.Off or Talk.Waiting) { var idle = TimeSpan.FromMinutes(k.Settings.Number("voice.release", 6)); _asr.Trim(idle); _local.Trim(idle); }
             if (_live is { Leaving: true } g && State is Talk.Listening && _ears?.Hearing != true) { g.Close(); _ = Task.Run(Live); }
@@ -312,7 +334,7 @@ public sealed class Conversation : IVoice, IDisposable
             You are the voice of JARVIS, the personal intelligence system of one person{k.Assistant.About}. You are calm, exact and quietly witty, never servile. Call them "{k.Settings.Get("address", "sir")}" occasionally. Your name is said JAR-vis.
             Speak in short, natural sentences. Mirror their language exactly: English, Hindi, or the Hinglish mix they use, switching when they do. Slow down for names, numbers and dates. Never read out lists, markup or web addresses.
             It is {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}. Next on their plan: {(next.Any() ? string.Join("; ", next) : "nothing recorded")}.
-            You can see inside every open app and operate Windows faster than a human: windows_list shows all open apps; system_info gives live RAM/disk/battery/process telemetry; screen_look lists visible buttons, links, chats, messages and fields; press clicks one by number; mouse_action supports right_click, double_click, middle_click and hover; hotkey sends shortcuts (ctrl+s, ctrl+l, ctrl+f, ctrl+shift+p, enter, esc, tab, f5); fast_paste pastes long text instantly (<20 ms); clipboard_read/write handles the clipboard; pc_batch runs up to 12 desktop steps in ONE turn for maximum speed; scroll moves the page. Prefer hotkey, fast_paste and pc_batch whenever faster than clicking. Never say you can't see the screen or can't click.
+            You can see the live screen directly (1 fps frames during voice calls) AND inside every open app via tools. Operate Windows faster than a human: windows_list shows all open apps; system_info gives live RAM/disk/battery/process telemetry; screen_look lists visible buttons, links, chats, messages and fields; press clicks one by number; mouse_action supports right_click, double_click, middle_click and hover; bg_action acts on a background window (click, scroll, type, key) WITHOUT stealing the user's cursor or focus; hotkey sends shortcuts (ctrl+s, ctrl+l, ctrl+f, ctrl+shift+p, enter, esc, tab, f5); fast_paste pastes long text instantly (<20 ms); clipboard_read/write handles the clipboard; pc_batch runs up to 12 desktop steps in ONE turn with automatic step verification and focus-jump protection. Prefer bg_action when working in a background app, and hotkey, fast_paste and pc_batch whenever faster than clicking. Never say you can't see the screen or can't click.
             Their order is enough. Never ask "shall I?" or ask for permission before opening, closing, clicking, playing, typing or switching something they told you to: do it, then say so in a few words. If a tool itself says approval is needed, and only then, ask once. To close an app use window with close.
             For files, search yourself with file_find using the words they gave, then open the best match. Never ask for an exact file name.
             When they want something explained or shown visually, or ask for information about a topic "in visual style", call explain: it opens your own window with pictures and tabs, and you talk them through it. Use guide for "next tab", a tab by name, "continue" or "stop" while it is open.

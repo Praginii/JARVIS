@@ -16,12 +16,12 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "mouse_action" => "Clicking", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
-    public static bool Acts(string tool) => tool is "press" or "mouse_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "window";
+    public static bool Acts(string tool) => tool is "press" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "window";
 
     /// <summary>What another assistant on this PC may use, once the owner turned that on. No input, no pages, no mail.</summary>
     static readonly HashSet<string> ForAgents = ["plan_read", "task_add", "task_set", "memory_search", "memory_save", "chat_search", "chat_read", "calendar_read"];
@@ -204,9 +204,36 @@ public static class Tools
                 var theirs = !run.Foreign && !text.Contains('\n') && Onscreen.Wanted(run.Recent) && Onscreen.Fits(text, run.Recent) >= .8;
                 return Act("input.act", new { app, pasteLength = text.Length }, $"Paste {text.Length} characters in {app}", t => k.Hands.FastPaste(text, f?.Handle ?? 0, t), c, named: theirs);
             }),
-            new("pc_batch", "Execute up to 12 fast desktop steps in ONE turn — dramatically faster than calling tools one by one. Allowed ops: open (target=app), focus (target=app), hotkey (target=combo), type (target=text), paste (target=text), scroll (target=down|up|top|bottom), wait (ms=50..2000), minimize/maximize/left/right/restore (target=app). Stops on first failure or approval prompt.", Obj(new { steps = new { type = "array", items = new { type = "object", properties = new { op = new { type = "string", @enum = new[] { "open", "focus", "hotkey", "type", "paste", "scroll", "wait", "minimize", "maximize", "left", "right", "restore" } }, target = S("app name, hotkey combo, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "steps"), async (e, c) =>
+            new("bg_action", "Control a background window WITHOUT moving the user's cursor or stealing focus (uses Win32 WM_* messages). Actions: click/right_click/double_click/scroll (using number from screen_look), type (text), key (single non-modifier key like enter/tab/esc/down/up).", Obj(new { app = S("target background app name"), action = new { type = "string", @enum = new[] { "click", "right_click", "double_click", "scroll", "type", "key" } }, number = new { type = "integer", description = "element number from latest screen_look (for click/scroll)" }, text = S("text to type or key name"), down = new { type = "boolean", description = "scroll direction (default true = down)" } }, "action"), async (e, c) =>
+            {
+                var action = Need(e, "action");
+                var f = Where(e);
+                if (f == null) return Absent(e);
+                var app = Desk.Name(f);
+                if (action is "scroll")
+                    return await Act("view.scroll", new { app, bg = true, down = e.Bool("down") != false }, $"Background scroll in {app}", _ =>
+                    {
+                        var num = e.Num("number") is { } n ? k.Hands.Numbered((int)n) : null;
+                        int sx = num?.Cx ?? 0, sy = num?.Cy ?? 0;
+                        if (num == null && Bg.Center(f.Handle) is { } ctr) { sx = ctr.X; sy = ctr.Y; }
+                        return Task.FromResult(Bg.Scroll(f.Handle, sx, sy, e.Bool("down") != false));
+                    }, c);
+                if (action is "type" or "key")
+                {
+                    var val = Need(e, "text");
+                    var theirs = !run.Foreign && !val.Contains('\n') && Onscreen.Wanted(run.Recent);
+                    return await Act("input.act", new { app, bg = action, valLength = val.Length }, $"Background {action} in {app}", _ => Task.FromResult(action == "type" ? Bg.Type(f.Handle, val) : Bg.Key(f.Handle, val)), c, named: theirs);
+                }
+                var t = e.Num("number") is { } at ? await Task.Run(() => k.Hands.Numbered((int)at), c) : null;
+                if (t == null) return "Give a valid number from the latest screen_look for background clicking.";
+                var btn = action == "right_click" ? "right" : "left";
+                var cnt = action == "double_click" ? 2 : 1;
+                return await Act("input.act", new { app, bg = action, target = t.Name }, $"Background {action} on “{t.Name}” in {app}", _ => Task.FromResult(Bg.Click(f.Handle, t.Cx, t.Cy, btn, cnt)), c, named: Asked(t.Name, t.Kind));
+            }),
+            new("pc_batch", "Execute up to 12 fast desktop steps in ONE turn — dramatically faster than calling tools one by one. Allowed ops: open (target=app), focus (target=app), hotkey (target=combo), type (target=text), paste (target=text), scroll (target=down|up|top|bottom), wait (ms=50..2000), minimize/maximize/left/right/restore (target=app). Set verify=true (default) to check each step and pause if focus unexpectedly jumps to another window (popup/dialog).", Obj(new { verify = new { type = "boolean", description = "verify window change and guard against unexpected focus jumps (default true)" }, steps = new { type = "array", items = new { type = "object", properties = new { op = new { type = "string", @enum = new[] { "open", "focus", "hotkey", "type", "paste", "scroll", "wait", "minimize", "maximize", "left", "right", "restore" } }, target = S("app name, hotkey combo, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "steps"), async (e, c) =>
             {
                 var steps = e.GetProperty("steps").EnumerateArray().Take(12).ToList();
+                var verify = e.Bool("verify") != false;
                 if (steps.Count == 0) return "No steps provided.";
                 var log = new List<string>();
                 for (int idx = 0; idx < steps.Count; idx++)
@@ -214,6 +241,7 @@ public static class Tools
                     c.ThrowIfCancellationRequested();
                     var st = steps[idx]; var op = Need(st, "op"); var target = st.Str("target") ?? "";
                     if (op == "wait") { await Task.Delay((int)Math.Clamp(st.Num("ms") ?? 200, 30, 2000), c); log.Add($"{idx + 1}. waited"); continue; }
+                    var preWin = Where(st); var preHandle = preWin?.Handle ?? 0; var preSig = verify ? Bg.WindowSignature(preHandle) : "";
                     string res;
                     switch (op)
                     {
@@ -250,7 +278,18 @@ public static class Tools
                             res = await Act("window.manage", new { app = Desk.Name(ww), op }, $"{op}: {Desk.Name(ww)}", async t => { var ok = op switch { "minimize" => await Desk.Minimize(ww.Handle, t), "maximize" => await Arrange.Maximize(ww.Handle, t), "left" or "right" => await Arrange.Half(ww.Handle, op == "left", t), _ => await Desk.Restore(ww.Handle, t) }; return new(ok, ok ? "Done." : "Window didn't respond.", ok); }, c);
                             break;
                     }
-                    log.Add($"{idx + 1}. {op}({target}) => {res}");
+                    var postNote = "";
+                    if (verify && op is not ("open" or "focus" or "minimize" or "maximize" or "left" or "right" or "restore") && preHandle != 0)
+                    {
+                        var postSig = Bg.WindowSignature(preHandle);
+                        if (Bg.UnexpectedFocus(preHandle) is { } jumpedTitle)
+                        {
+                            log.Add($"{idx + 1}. {op}({target}) => {res} [FOCUS JUMPED to “{jumpedTitle}”]");
+                            return $"Batch paused to replan at step {idx + 1}/{steps.Count} because focus moved unexpectedly to “{jumpedTitle}”. {string.Join(" | ", log)}";
+                        }
+                        postNote = postSig != preSig ? " [changed]" : " [unchanged]";
+                    }
+                    log.Add($"{idx + 1}. {op}({target}) => {res}{postNote}");
                     if (res.StartsWith("Waiting") || res.StartsWith("NOT DONE")) return $"Batch paused at step {idx + 1}/{steps.Count}. {string.Join(" | ", log)}";
                 }
                 return $"Batch complete ({steps.Count} steps): {string.Join(" | ", log)}";
