@@ -16,7 +16,7 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
@@ -258,6 +258,31 @@ public static class Tools
             }),
             new("ai_cli_status", "Check whether signed-in Claude Code (claude) or Codex (codex) CLIs are installed for API-key-free usage.", Obj(new { }), (_, _) =>
                 Task.FromResult(Json.Write(CliAi.Status()))),
+            new("agent_spawn", "Launch an autonomous background sub-agent (OpenClaw-style sessions_spawn) that completes a multi-step research, planning, coding, or analysis task without blocking voice or touching the mouse. Saves a Markdown report to agents/<id>.md.", Obj(new { goal = S("clear multi-step goal"), role = new { type = "string", @enum = new[] { "worker", "researcher", "planner", "analyst", "coder" } }, max_steps = new { type = "integer", description = "1..10 (default 8)" } }, "goal"), (e, _) =>
+            {
+                var job = k.Agents.Spawn(Need(e, "goal"), e.Str("role") ?? "worker", (int)(e.Num("max_steps") ?? 8));
+                return Task.FromResult($"Spawned background {job.Role} agent `{job.Id}` for: “{job.Goal}”. It will notify you when done and write its report to {job.ReportPath}.");
+            }),
+            new("agent_team", "Launch 2 to 4 specialized background sub-agents in parallel on sub-goals and combine their reports into a single team Markdown report.", Obj(new { goal = S("overall objective"), tasks = new { type = "array", items = new { type = "object", properties = new { role = S("worker|researcher|planner|analyst|coder"), goal = S("sub-task goal") }, required = new[] { "goal" } } } }, "goal", "tasks"), async (e, c) =>
+            {
+                var items = e.GetProperty("tasks").EnumerateArray().Select(t => (t.Str("role") ?? "worker", Need(t, "goal"))).ToList();
+                var team = await k.Agents.SpawnTeamAsync(Need(e, "goal"), items, c);
+                return $"Launched agent team `{team.Id}` with {items.Count} parallel sub-agents. Combined report will be saved to {team.ReportPath}.";
+            }),
+            new("agent_list", "List recent and currently running background agents with status, steps, and summary.", Obj(new { limit = new { type = "integer", description = "default 12" } }), (e, _) =>
+            {
+                var list = k.Agents.List((int)(e.Num("limit") ?? 12));
+                return Task.FromResult(list.Count == 0 ? "No background agents have run yet." : Json.Write(list.Select(j => new { j.Id, j.Role, j.Status, j.Steps, j.Goal, preview = j.Result.Length > 140 ? j.Result[..138] + "…" : j.Result, j.ReportPath })));
+            }),
+            new("agent_status", "Read the full status and result of a specific background agent job.", Obj(new { id = S("agent job id") }, "id"), (e, _) =>
+            {
+                var job = k.Agents.Get(Need(e, "id"));
+                return Task.FromResult(job == null ? "No agent with that id." : Json.Write(job));
+            }),
+            new("agent_stop", "Cancel a currently running background agent job.", Obj(new { id = S("agent job id") }, "id"), (e, _) =>
+                Task.FromResult(k.Agents.Stop(Need(e, "id")) ? "Cancelled agent." : "No running agent with that id.")),
+            new("agent_note", "Send a follow-up note/instruction to a running background agent (OpenClaw sessions_send style).", Obj(new { id = S("agent job id"), note = S("instruction") }, "id", "note"), (e, _) =>
+                Task.FromResult(k.Agents.SendNote(Need(e, "id"), Need(e, "note")) ? "Note delivered to agent inbox." : "No running agent with that id.")),
             new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5'. System shortcuts using Ctrl+Alt or Win are blocked.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);

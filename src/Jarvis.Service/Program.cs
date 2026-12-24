@@ -73,6 +73,11 @@ public sealed class Host : IDisposable
         k.On("agent.tools", _ => Task.FromResult<object?>(Tools.Agents(k).Select(t => new { name = t.Name, description = t.What, inputSchema = t.Parameters })));
         k.On("agent.call", async a => { var t = Tools.Agents(k).FirstOrDefault(x => x.Name == a.Str("name")) ?? throw new KeyNotFoundException("That isn't offered."); k.Events.Publish("agent.call", new { tool = t.Name }, Origin.Model, "mcp"); try { return new { text = await t.Run(a.GetProperty("args"), k.Guardian.Stop), failed = false }; } catch (Exception e) when (e is ArgumentException or KeyNotFoundException or InvalidOperationException) { return new { text = e.Message, failed = true }; } });
         k.On("workflows", _ => Task.FromResult<object?>(k.Workflows.All())); k.On("workflows.forget", a => Task.FromResult<object?>(new { ok = k.Workflows.Forget(a.Str("name")!) }));
+        k.On("agents", a => Task.FromResult<object?>(k.Agents.List((int)(a.Num("limit") ?? 20))));
+        k.On("agents.spawn", a => Task.FromResult<object?>(k.Agents.Spawn(a.Str("goal") ?? "", a.Str("role") ?? "worker", (int)(a.Num("maxSteps") ?? 8))));
+        k.On("agents.stop", a => Task.FromResult<object?>(new { ok = k.Agents.Stop(a.Str("id") ?? "") }));
+        k.On("agents.note", a => Task.FromResult<object?>(new { ok = k.Agents.SendNote(a.Str("id") ?? "", a.Str("note") ?? "") }));
+        k.On("learn.now", async _ => { var (f, n) = await k.Learner.ReflectAsync(40, _stop.Token); return new { facts = f, appNotes = n }; });
         k.On("phone.pair", a => Task.FromResult<object?>(k.Connectors.Get<Phone>().Pair(a.Str("url") ?? ""))); k.On("phone.unpair", async _ => { await k.Connectors.Get<Phone>().Unpair(_stop.Token); return new { ok = true }; });
         k.On("cut.silence", async a => { var f = a.Str("file")!; return await k.Guardian.Run(new("media.process", new { file = f }, Origin.Owner, "command", "Remove silence"), $"Remove silence from a copy of {Path.GetFileName(f)}", c => Media.CutSilence(f, pause: a.Num("pause") ?? .7, c: c)); });
     }

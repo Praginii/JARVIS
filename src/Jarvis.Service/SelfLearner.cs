@@ -29,6 +29,7 @@ public sealed partial class SelfLearner(Kernel k)
     private static partial Regex RememberPhrase();
 
     public string MemoryFile => Path.Combine(Paths.Data, "MEMORY.md");
+    public string SoulFile => Path.Combine(Paths.Data, "SOUL.md");
     public string DailyDir => Path.Combine(Paths.Data, "memory");
     public string DailyFile(DateTimeOffset now) => Path.Combine(DailyDir, $"{now.LocalDateTime:yyyy-MM-dd}.md");
 
@@ -187,6 +188,17 @@ public sealed partial class SelfLearner(Kernel k)
         var sb = new StringBuilder();
         var langRule = LanguageRule();
         if (langRule.Length > 0) sb.Append('\n').Append(langRule);
+
+        // Optional OpenClaw-style SOUL.md owner persona/boundaries file.
+        try
+        {
+            if (File.Exists(SoulFile))
+            {
+                var soul = File.ReadAllText(SoulFile, Encoding.UTF8).Trim();
+                if (soul.Length > 0) sb.Append("\nSOUL.md instructions: ").Append(AppNotes.PlainNote(soul.Length > 360 ? soul[..360] : soul));
+            }
+        }
+        catch (IOException) { }
 
         var facts = CompactFacts(12);
         if (facts.Length > 0) sb.Append("\nRemembered owner facts (MEMORY.md): ").Append(facts);
