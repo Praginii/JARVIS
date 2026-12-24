@@ -47,7 +47,7 @@ public sealed class Kernel : IDisposable
     public HandsService Hands { get; }
     public Eyes Eyes { get; } = new();
     public PipeServer Pipe { get; }
-    public Assistant Assistant { get; } public Explainer Explainer { get; }
+    public Assistant Assistant { get; } public Explainer Explainer { get; } public SelfLearner Learner { get; }
     public IVoice? Voice { get; set; }
     public Chats Chats { get; }
     public Workflows Workflows { get; }
@@ -74,7 +74,7 @@ public sealed class Kernel : IDisposable
         Briefer = new(Settings, Db, Clock); Attention = new(Db, Settings, Clock); Keeper = new(Settings, Attention, Clock); Predictor = new(Memory); Secrets = new(Path.Combine(data, "secrets")); Usage = new(Db, Settings, Clock);
         if (Settings.Get("models.folder") is { Length: > 0 } models && Directory.Exists(models)) Paths.Models = models; Cloud = new(Settings, Secrets, Usage); Local = new(Settings); Local.Loading += () => { if (Clock.Now < TalkingUntil) Core("step", "Loading the local model"); }; Cortex = new(minds?.Invoke(this) ?? [Local, Cloud], Settings, Usage);
         Pipe = new(Handle); Pipe.Failed += (w, e) => Log.Error("pipe " + w, e); Events.Failed += (w, e) => Log.Error("event " + w, e);
-        Hands = new(new PipePointer(Pipe)); Assistant = new(this); Explainer = new(this); Chats = new(this); Workflows = new(this); Macros = new(this); Automations = new(this); Reminders = new(this); MoreTools.AddRange(Chats.Tools());
+        Hands = new(new PipePointer(Pipe)); Assistant = new(this); Explainer = new(this); Chats = new(this); Workflows = new(this); Macros = new(this); Automations = new(this); Reminders = new(this); Learner = new(this); MoreTools.AddRange(Chats.Tools());
     }
 
     sealed class PipePointer(PipeServer pipe) : IPointer

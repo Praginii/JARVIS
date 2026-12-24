@@ -30,7 +30,7 @@ public sealed partial class Assistant(Kernel k)
     {
         var w = Stopwatch.StartNew(); var lang = Router.Language(text); 
         // What a window fetches for itself was never said by anyone, so it stays out of the conversation the model remembers.
-        var said = via != "screen"; if (said) k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'owner',$text,$lang,$via)", new { now = k.Clock.Now, text, lang, via });
+        var said = via != "screen"; if (said) { k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'owner',$text,$lang,$via)", new { now = k.Clock.Now, text, lang, via }); k.Learner.CapturePreference(text); k.Learner.AppendTurn("owner", text, via); }
         // With the explainer open, "next tab" or a tab's name means that window.
         if (said && k.Explainer.Wanted(text) is { } at && k.Voice != null) { k.Explainer.Point(at.Tab, at.Card); _ = k.Voice.Tour(at, lang); return new("", null, lang, "guide", Ms: w.Elapsed.TotalMilliseconds); }
         var i = k.Workflows.Read(text); var many = i == null ? Router.Several(text) : null; i ??= many == null ? Router.Read(text) : null; Reply r;
@@ -47,7 +47,7 @@ public sealed partial class Assistant(Kernel k)
             catch (OperationCanceledException) { if (i == null && many == null) _cut = text; r = new(L(lang, "Stopped.", "Ruk gaya.", "रुक गया।"), null, lang); }
             catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TimeoutException or ArgumentException or UnauthorizedAccessException or IOException) { Log.Error("ask", e); r = new(Plainly(e, lang), Note(Plainly(e, lang), "warn"), lang); k.Sound("error"); }
             r = r with { Ms = Math.Round(w.Elapsed.TotalMilliseconds, 1), Lang = lang, Intent = r.Intent.Length > 0 ? r.Intent : i?.Name ?? (many != null ? "several" : "deep") };
-            if (said) k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'jarvis',$text,$lang,$via)", new { now = k.Clock.Now, text = r.Text, lang, via }); k.Events.Publish("turn.finished", new { r.Intent, r.Ms, r.Deep, via });
+            if (said) { k.Db.Exec("INSERT INTO turns(at,who,text,lang,session) VALUES($now,'jarvis',$text,$lang,$via)", new { now = k.Clock.Now, text = r.Text, lang, via }); k.Learner.AppendTurn("jarvis", r.Text, via); } k.Events.Publish("turn.finished", new { r.Intent, r.Ms, r.Deep, via });
             if (r.Scene != null) k.Show(r.Scene); else if (r.Text.Length > 0 && via != "voice") k.Show(Note(r.Text)); else k.Core("close");
             k.Mood("idle"); k.TalkingUntil = k.Clock.Now.AddSeconds(Math.Max(45, (r.Scene?.Seconds ?? 8) + 10));
         }
@@ -390,7 +390,13 @@ public sealed partial class Assistant(Kernel k)
     /// </summary>
     string Context(string text, string lang)
     {
-        var now = k.Clock.Now; var s = new System.Text.StringBuilder($"[Now: {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}, {TimeZoneInfo.Local.StandardName}. Answer in {(lang == "hi" ? "Hindi, in Devanagari script" : lang == "hinglish" ? "Hinglish, in Latin letters" : "English")}."); if (CloudMind.Away(k.Settings)) return s.Append("]\n").ToString();
+        var now = k.Clock.Now;
+        var prefLang = k.Settings.Get("voice.language", "");
+        var replyLang = prefLang is "hi" or "hinglish" or "en" ? prefLang : lang;
+        var s = new System.Text.StringBuilder($"[Now: {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}, {TimeZoneInfo.Local.StandardName}. Answer in {(replyLang == "hi" ? "Hindi, in Devanagari script" : replyLang == "hinglish" ? "Hinglish, in Latin letters" : "English")}.");
+        var ownerFacts = k.Learner.CompactFacts(8);
+        if (ownerFacts.Length > 0) s.Append(" Remembered owner facts: ").Append(ownerFacts).Append('.');
+        if (CloudMind.Away(k.Settings)) return s.Append("]\n").ToString();
         lock (_did) { var d = _did.Where(x => now - x.At < TimeSpan.FromMinutes(30)).TakeLast(5).ToList(); if (d.Count > 0) s.Append(" Just done: " + string.Join("; ", d.Select(x => x.What)) + "."); }
         // Only what the owner said or confirmed. Anything learned from outside has to be looked up, where it is marked as such.
         var f = k.Memory.Search(text, 12).Where(x => x.Fact.Origin == Origin.Owner && !x.Fact.Stale(now)).Take(5).ToList(); if (f.Count > 0) s.Append(" From memory: " + string.Join("; ", f.Select(x => $"{x.Entity.Name}, {x.Fact.Key}: {(x.Fact.Value.Length > 160 ? x.Fact.Value[..160] + "…" : x.Fact.Value)}")) + ".");

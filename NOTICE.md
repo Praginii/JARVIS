@@ -17,5 +17,6 @@ No footage, music, voice or sound from any anime, film or game is included.
 
 **Additional MIT-licensed inspirations incorporated:**
 - `walidboulanouar/freefall` (MIT): zoomed region inspect (`vision_zoom`), look-before-click gating, mouse `drag_at`, sanitized per-app notes (`AppNotes`), and Hinglish risk words (`mitao`, `bhugtan`, `jama kar`).
+- `openclaw/openclaw` (MIT): `MEMORY.md` curated memory index, `memory/YYYY-MM-DD.md` daily logs, and background `skill-workshop` self-learning distillation (`SelfLearner.cs`).
 - `colonelpanic8/freefall` (MIT): pass-through `LLKHF_INJECTED` / `LLMHF_INJECTED` takeover detector (`Takeover.cs`).
 - `Anil-matcha/open-skydive` (MIT): background action helpers (`Background.cs`).

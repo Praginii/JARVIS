@@ -39,7 +39,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
     public static bool Away(Settings s) => s.Flag("mind.cloud") && !s.Flag("cloud.private") && !(s.Get("cloud.provider", "gemini") == "custom" && Here(s.Get("cloud.url", "")));
     /// <summary>May it see mail, chats and memory? Only if it runs on this PC, or the owner said so in settings.</summary>
     public bool Private => settings.Flag("cloud.private") || Chosen.Id == "custom" && Here(Base(Chosen));
-    public string Model(Provider p) => settings.Get("cloud.model." + p.Id) is { Length: > 0 } m ? m : p.Id == "gemini" ? settings.Get("gemini.model", "gemini-flash-latest") : "";
+    public string Model(Provider p) => settings.Get("cloud.model." + p.Id) is { Length: > 0 } m ? m : p.Id == "gemini" ? settings.Get("gemini.model", "gemini-flash-lite-latest") : "";
     public bool Ready(Provider p) => Base(p).Length > 0 && (p.Id == "custom" || secrets.Has(p.Secret)) && Model(p).Length > 0;
     long Today => Provider.All.Sum(p => usage.Requests(p.Id));
     public bool Available => settings.Flag("mind.cloud") && Ready(Chosen) && DateTime.UtcNow > _rest && Today < settings.Number("cloud.day", settings.Number("gemini.day", 200));
@@ -59,7 +59,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
     {
         var primary = Model(p);
         var candidates = p.Id == "gemini"
-            ? new[] { primary, "gemini-3.8-flash", "gemini-3.5-flash", "gemini-flash-lite-latest" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            ? new[] { primary, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
             : [primary];
 
         Exception? last = null;
@@ -150,7 +150,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
         if (provider == "openrouter") of = [.. of.Where(m => m.TryGetProperty("supported_parameters", out var s) && s.ValueKind == JsonValueKind.Array && s.EnumerateArray().Any(x => x.ToString() == "tools"))]; // without tools it can't act
         var ids = of.Select(m => m.Str("id")!).Select(i => i.StartsWith("models/") ? i[7..] : i).Where(i => provider == "custom" || !Regex.IsMatch(i, "embed|whisper|tts|audio|image|imagen|veo|lyria|dall-e|moderation|realtime|transcri|-live|guard|sora|babbage|davinci|-search|computer-use|robotics|aqa", RegexOptions.IgnoreCase)).Distinct().ToList();
         string? First(string like) => ids.FirstOrDefault(i => Regex.IsMatch(i, like, RegexOptions.IgnoreCase));
-        return (ids, provider switch { "gemini" => First("^gemini-flash-latest$") ?? First("flash"), "openai" => First(@"^gpt-[\d.]+-mini$") ?? First(@"^gpt-\d"), "anthropic" => First("sonnet") ?? First("claude"), "openrouter" => First(":free$"), "groq" => First("gpt-oss-120b") ?? First("llama.*70b"), _ => null } ?? ids.FirstOrDefault());
+        return (ids, provider switch { "gemini" => First("^gemini-flash-lite-latest$") ?? First("flash-lite") ?? First("flash"), "openai" => First(@"^gpt-[\d.]+-mini$") ?? First(@"^gpt-\d"), "anthropic" => First("sonnet") ?? First("claude"), "openrouter" => First(":free$"), "groq" => First("gpt-oss-120b") ?? First("llama.*70b"), _ => null } ?? ids.FirstOrDefault());
     }
 
     /// <summary>One real question to the chosen model, with a tool, because a model that can't use tools can't do anything here.</summary>
