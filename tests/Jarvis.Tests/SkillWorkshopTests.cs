@@ -94,6 +94,10 @@ public sealed class SkillWorkshopTests : IDisposable
         Assert.True(Assistant.IsBareApproval("हां, ठीक है, स्वीकार है।"));
         Assert.True(Assistant.IsBareApproval("स्वीकार है"));
         Assert.Contains("HIGH-CONTRAST", AppNotes.For(k.Settings, "mspaint") ?? "");
+        Assert.False(Jarvis.Core.Mind.Onscreen.Risky("Format as Table", "menu item"));
+        Assert.False(Jarvis.Core.Mind.Onscreen.Grave("Format as Table", "menu item"));
+        Assert.False(Jarvis.Core.Mind.Onscreen.Grave("Format Cells", "menu item"));
+        Assert.True(Jarvis.Core.Mind.Onscreen.Grave("Format C:", "button"));
 
         // Reassurance phrases should not trigger false-positive "voice claimed without acting"
         Assert.False(Assistant.Claims("मैं अपने सिस्टम को और बेहतर बना रहा हूँ ताकि हर परिणाम की पुष्टि हो सके।"));

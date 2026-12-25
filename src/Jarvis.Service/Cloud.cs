@@ -105,7 +105,9 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
                 var hasNext = idx < candidates.Length - 1 || hasMoreProviders;
                 try
                 {
-                    var d = await ChatModel(cur, candidates[idx], messages, tools, deep, maxTokens, schema, must, c, isLast: !hasNext);
+                    using var tryCts = hasNext ? CancellationTokenSource.CreateLinkedTokenSource(c) : null;
+                    tryCts?.CancelAfter(TimeSpan.FromSeconds(deep ? 22 : 16));
+                    var d = await ChatModel(cur, candidates[idx], messages, tools, deep, maxTokens, schema, must, tryCts?.Token ?? c, isLast: !hasNext);
                     LastError = null;
                     _rest = default;
                     if (cur.Id != p.Id) Log.Info($"provider fallback succeeded: {p.Id} -> {cur.Id} ({candidates[idx]})");
@@ -118,8 +120,9 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
                     var nextLabel = idx < candidates.Length - 1 ? candidates[idx + 1] : $"{queue[pIdx + 1].Id} ({Model(queue[pIdx + 1])})";
                     Log.Info($"{cur.Id} {candidates[idx]} busy/limited, falling back to {nextLabel}");
                 }
-                catch (TaskCanceledException e) when (!c.IsCancellationRequested && hasNext)
+                catch (OperationCanceledException e) when (!c.IsCancellationRequested && hasNext)
                 {
+                    lock (_modelRest) _modelRest[$"{cur.Id}/{candidates[idx]}"] = DateTime.UtcNow.AddMinutes(1);
                     last = e;
                     var nextLabel = idx < candidates.Length - 1 ? candidates[idx + 1] : $"{queue[pIdx + 1].Id} ({Model(queue[pIdx + 1])})";
                     Log.Info($"{cur.Id} {candidates[idx]} timed out, falling back to {nextLabel}");

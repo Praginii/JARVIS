@@ -37,10 +37,11 @@ public static partial class Onscreen
     [GeneratedRegex(@"(?<!\w)(?:buy|purchase|pay|payment|checkout|order|donate|bid|book now|send|submit|post|publish|go live|tweet|upload|delete|remove|erase|trash|format|empty|install|uninstall|transfer|withdraw|deposit|deactivate|authori[sz]e|grant|continue to pay|upgrade|khar(?:i|ee)d\w*|bhej\w*|mitaa?o|mitaiye|mitayein|mitana|bhugtaa?n|jama\s+(?:kar|kardo|karo|karein|karen|kijiye)|खरीद\w*|ख़रीद\w*|भुगतान|भेज\w*|डिलीट|मिटा\w*|पोस्ट|प्रकाशित|सबमिट|अपलोड|इंस्टॉल|ऑर्डर)(?!\w)", RegexOptions.IgnoreCase)] private static partial Regex Heavy();
     static readonly HashSet<string> Filler = ["video", "videos", "wala", "wali", "wale", "the", "a", "an", "that", "this", "one", "link", "button", "tab", "clip", "on", "of", "for", "in", "to", "me", "my", "please", "named", "called", "titled", "about", "with", "which", "says", "is", "ka", "ki", "ke", "ko", "pe", "par", "mein", "woh", "wo", "jo", "ek", "वाला", "वाली", "वाले", "वीडियो", "विडियो", "को", "का", "की", "के", "पर", "पे", "में", "वो", "वह", "यह", "ये", "उस", "जो", "एक", "बटन", "लिंक"];
 
+    [GeneratedRegex(@"\b(?:conditional\s+formatting|clear\s+formatting|format\s+(?:as\s+table|cells?|painter|shape|background|axis|chart|picture|object|series|text|font|border|data|legend|header))\b", RegexOptions.IgnoreCase)] private static partial Regex SafeFormat();
     /// <summary>A short label that names something hard to take back. A long link is a title to read, so words inside it don't count.</summary>
-    public static bool Risky(string label, string kind) => Weighty().IsMatch(label) && !(kind is "link" or "text" && label.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 5);
+    public static bool Risky(string label, string kind) { var clean = SafeFormat().Replace(label, " "); return Weighty().IsMatch(clean) && !(kind is "link" or "text" && clean.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length >= 5); }
     /// <summary>What always waits for a yes when a model presses it: sending, paying, publishing, deleting, installing.</summary>
-    public static bool Grave(string label, string kind) => Risky(label, kind) && Heavy().IsMatch(label);
+    public static bool Grave(string label, string kind) => Risky(label, kind) && Heavy().IsMatch(SafeFormat().Replace(label, " "));
     /// <summary>Whether the owner's own words ask for something to be closed.</summary>
     public static bool Closing(string ownersWords) => Shut().IsMatch(ownersWords);
     /// <summary>The owner ordered it, so it is done without asking: anything ordinary, and a weightier button when they said its name.</summary>
