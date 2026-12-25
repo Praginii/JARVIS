@@ -51,7 +51,7 @@ public sealed class SkillWorkshopTests : IDisposable
 
         var run = new Run();
         var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
-        foreach (var name in new[] { "skill_list", "skill_read", "skill_create", "skill_learn_web", "skill_delete", "self_improve", "file_write", "file_read", "file_mkdir", "file_move", "file_trash" })
+        foreach (var name in new[] { "skill_list", "skill_read", "skill_create", "skill_learn_web", "skill_delete", "self_improve", "file_write", "file_read", "file_mkdir", "file_move", "file_trash", "terminal_run" })
             Assert.Contains(name, tools.Keys);
     }
 
@@ -98,5 +98,21 @@ public sealed class SkillWorkshopTests : IDisposable
         // Reassurance phrases should not trigger false-positive "voice claimed without acting"
         Assert.False(Assistant.Claims("मैं अपने सिस्टम को और बेहतर बना रहा हूँ ताकि हर परिणाम की पुष्टि हो सके।"));
         Assert.True(Assistant.Claims("मैंने फाइल खोल दिया है।"));
+    }
+
+    [Fact]
+    public async Task Terminal_run_blocks_foreign_content_and_requires_guardian_approval()
+    {
+        var run = new Run { Foreign = true };
+        var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+        var blocked = await tools["terminal_run"].Run(Json.Element(new { command = "echo hi" }), default);
+        Assert.Contains("NOT DONE", blocked);
+
+        run.Foreign = false;
+        string? approvalId = null;
+        tools = Tools.For(k, k.Assistant, "test", "en", run, (id, _) => approvalId = id, _ => { }).ToDictionary(t => t.Name);
+        var asked = await tools["terminal_run"].Run(Json.Element(new { command = "echo hi", shell = "powershell", elevated = false }), default);
+        Assert.Contains("Waiting", asked);
+        Assert.NotNull(approvalId);
     }
 }

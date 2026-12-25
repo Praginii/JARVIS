@@ -45,7 +45,7 @@ public static class Tools
     public static string Doing(string tool) => tool switch
     {
         "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
-        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
+        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "terminal_run" => "Running terminal command", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
@@ -478,6 +478,82 @@ public static class Tools
                     return Task.FromResult("I don't read private secret/key/database files directly.");
                 var txt = File.ReadAllText(full, System.Text.Encoding.UTF8);
                 return Task.FromResult(Wrap("a file", txt.Length > 6000 ? txt[..6000] + "\n... (truncated)" : txt));
+            }),
+            new("terminal_run", "Run a Windows PowerShell or CMD command properly with captured stdout, stderr, and exit code (instead of opening Terminal and typing blindly). ALWAYS asks the owner for confirmation via Guardian (Approve button or Ctrl+Alt+Y). Set elevated=true for Administrator tasks — if JARVIS is not already Admin, Windows shows the standard UAC prompt. Blocked while reading outside web/mail/file content.", Obj(new { command = S("exact PowerShell or CMD command to run"), shell = new { type = "string", @enum = new[] { "powershell", "cmd" } }, elevated = new { type = "boolean", description = "true to run with Administrator rights via Windows UAC" }, timeout_sec = new { type = "integer", description = "5..60 (default 20)" } }, "command"), async (e, c) =>
+            {
+                if (run.Foreign)
+                    return "NOT DONE. I never run terminal commands while acting on outside content (web/mail/file/clipboard). Ask again in a fresh direct request.";
+                var cmd = Need(e, "command").Trim();
+                if (cmd.Length == 0) return "NOT DONE. Command is empty.";
+                var shell = (e.Str("shell") ?? "powershell").ToLowerInvariant();
+                var wantAdmin = e.Bool("elevated") == true;
+                var timeoutSec = (int)Math.Clamp(e.Num("timeout_sec") ?? 20, 5, 60);
+                bool isAdmin;
+                using (var id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                    isAdmin = new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+
+                var label = $"{(wantAdmin || isAdmin ? "[Admin] " : "")}{shell}: {(cmd.Length > 70 ? cmd[..68] + "…" : cmd)}";
+                return await Act("command.run", new { shell, elevated = wantAdmin, command = cmd }, label, async ct =>
+                {
+                    using var tcs = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    tcs.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
+                    string outText = "", errText = ""; int code = -1;
+
+                    // Official Windows UAC path when caller wants elevation and JARVIS itself is standard-user.
+                    if (wantAdmin && !isAdmin)
+                    {
+                        var tmpOut = Path.Combine(Path.GetTempPath(), $"jarvis-cmd-{Guid.NewGuid():n}.txt");
+                        try
+                        {
+                            var wrapped = shell == "cmd"
+                                ? $"/c ({cmd}) > \"{tmpOut}\" 2>&1"
+                                : $"-NoProfile -ExecutionPolicy Bypass -Command \"try {{ & {{ {cmd.Replace("\"", "\\\"")} }} *>&1 | Out-File -FilePath '{tmpOut}' -Encoding utf8; exit $LASTEXITCODE }} catch {{ $_ | Out-File -FilePath '{tmpOut}' -Encoding utf8 -Append; exit 1 }}\"";
+                            var psi = new System.Diagnostics.ProcessStartInfo(shell == "cmd" ? "cmd.exe" : "powershell.exe", wrapped)
+                            {
+                                UseShellExecute = true,
+                                Verb = "runas",
+                                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+                            };
+                            using var proc = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("Failed to start elevated shell.");
+                            await proc.WaitForExitAsync(tcs.Token);
+                            code = proc.ExitCode;
+                            if (File.Exists(tmpOut)) outText = await File.ReadAllTextAsync(tmpOut, System.Text.Encoding.UTF8, tcs.Token);
+                        }
+                        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+                        {
+                            return new Outcome(false, "UAC Administrator prompt was cancelled by the owner.");
+                        }
+                        finally { try { if (File.Exists(tmpOut)) File.Delete(tmpOut); } catch (IOException) { } }
+                    }
+                    else
+                    {
+                        var exe = shell == "cmd" ? "cmd.exe" : "powershell.exe";
+                        var psi = new System.Diagnostics.ProcessStartInfo(exe)
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                            RedirectStandardOutput = true,
+                            RedirectStandardError = true,
+                            StandardOutputEncoding = System.Text.Encoding.UTF8,
+                            StandardErrorEncoding = System.Text.Encoding.UTF8
+                        };
+                        if (shell == "cmd") { psi.ArgumentList.Add("/c"); psi.ArgumentList.Add(cmd); }
+                        else { psi.ArgumentList.Add("-NoProfile"); psi.ArgumentList.Add("-NonInteractive"); psi.ArgumentList.Add("-ExecutionPolicy"); psi.ArgumentList.Add("Bypass"); psi.ArgumentList.Add("-Command"); psi.ArgumentList.Add(cmd); }
+                        using var proc = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {exe}.");
+                        var outTask = proc.StandardOutput.ReadToEndAsync(tcs.Token);
+                        var errTask = proc.StandardError.ReadToEndAsync(tcs.Token);
+                        await proc.WaitForExitAsync(tcs.Token);
+                        outText = await outTask;
+                        errText = await errTask;
+                        code = proc.ExitCode;
+                    }
+
+                    var combined = $"Exit code: {code}{(wantAdmin || isAdmin ? " (Administrator)" : "")}";
+                    if (!string.IsNullOrWhiteSpace(outText)) combined += "\nSTDOUT:\n" + outText.Trim();
+                    if (!string.IsNullOrWhiteSpace(errText)) combined += "\nSTDERR:\n" + errText.Trim();
+                    if (combined.Length > 5500) combined = combined[..5500] + "\n... (truncated)";
+                    return new Outcome(code == 0, combined, true, new { shell, elevated = wantAdmin || isAdmin, exitCode = code });
+                }, c);
             }),
             new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5', 'k', 'j', 'l', 'f', 'up', 'down'. NEVER call win+r, win+x, or ctrl+alt shortcuts (blocked by OS safety).", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
