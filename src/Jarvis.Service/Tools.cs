@@ -179,7 +179,7 @@ public static class Tools
             new("volume", "Change the PC's volume. Give change to make it louder or quieter, for example -30 when it is too loud, or percent for an exact level.", Obj(new { change = new { type = "integer" }, percent = new { type = "integer" } }), (e, c) => { var was = Sound.Read(); var to = (int)Math.Clamp(e.Num("percent") ?? was.Level + (e.Num("change") ?? throw new ArgumentException("Give change or percent.")), 0, 100); return Act("volume.set", new { to }, $"Set the volume to {to}", _ => Task.FromResult(Sound.Set(to)), c, () => Task.FromResult(Sound.Set(was.Level, was.Muted))); }),
             new("window", "Close, minimise or arrange an open app. To close or switch off an app such as Chrome, use do = close, never minimise it instead. close_tab closes only the browser tab in view. The owner's order is enough: never ask them to confirm.", Obj(new { app = S("its name; leave out for the window in front"), @do = new { type = "string", @enum = new[] { "close", "close_tab", "front", "minimize", "maximize", "left", "right", "restore" } } }, "do"), (e, c) =>
             {
-                var w = Where(e); if (w == null || Desk.Own.Contains(w.Pid)) return Task.FromResult("NOT DONE. No such window is open."); var d = Need(e, "do"); var n = Desk.Name(w); var h = w.Handle; var told = Onscreen.Closing(run.Recent);
+                var w = Where(e); if (w == null || Desk.Own.Contains(w.Pid)) return Task.FromResult("NOT DONE. No such window is open."); var d = Need(e, "do"); var n = Desk.Name(w) is { Length: > 0 } nm ? nm : (w.Title.Length > 36 ? w.Title[..36] : w.Title); var h = w.Handle; var told = Onscreen.Closing(run.Recent);
                 if (d == "close") return Act("window.close", new { app = n }, $"Close {n}", async t => { var ok = await Desk.Close(h, t); return new(true, ok ? $"Closed {n}." : $"I asked {n} to close, but it is still open. It may be asking the owner something, such as whether to save.", ok); }, c, named: told);
                 if (d == "close_tab") return !HandsService.Browser(h) ? Task.FromResult($"NOT DONE. {n} isn't a browser. Use close.") : Act("window.close", new { app = n, tab = true }, $"Close the tab in {n}", t => k.Hands.Keys("ctrl+w", h, t), c, named: told);
                 return Act("window.manage", new { app = n, op = d }, $"{char.ToUpperInvariant(d[0]) + d[1..]}: {n}", async t => { var ok = d switch { "minimize" => await Desk.Minimize(h, t), "maximize" => await Arrange.Maximize(h, t), "left" or "right" => await Arrange.Half(h, d == "left", t), "restore" => await Desk.Restore(h, t), _ => await Desk.Focus(h, t) }; return new(ok, ok ? "Done." : "The window didn't respond.", ok); }, c, async () => new(await Desk.Restore(h), ""));
@@ -358,18 +358,23 @@ public static class Tools
                 Task.FromResult(k.Skills.Delete(Need(e, "name")) ? "Deleted skill." : "Skill not found.")),
             new("self_improve", "Analyze recent failed/blocked/unverified ledger actions and create or refine a targeted SKILL.md playbook so JARVIS stops repeating mistakes.", Obj(new { }), async (_, c) =>
             {
-                var doc = await k.Skills.SelfImproveFromLogsAsync(c);
+                var doc = await k.Skills.SelfImproveFromLogsAsync(force: true, c: c);
                 return doc == null ? "No new self-improvement lesson was needed right now." : $"Created/updated self-improvement skill `{doc.Slug}`: {doc.Summary}";
             }),
-            new("file_trash", "Safely move ONE file to the Windows Recycle Bin (never permanent delete). Always asks the owner for confirmation via Guardian. Use this instead of opening the file or pressing Delete in Explorer.", Obj(new { path = S("full path to the file") }, "path"), (e, c) =>
+            new("file_trash", "Safely move ONE file to the Windows Recycle Bin (never permanent delete). Always asks the owner for confirmation via Guardian. Call ONCE — if it says waiting for approval, stop and tell the owner to say 'yes'/'हाँ' or click Approve. Never repeat file_trash or click Explorer/Delete while approval is pending.", Obj(new { path = S("full path to the file") }, "path"), async (e, c) =>
             {
                 var p = Path.GetFullPath(Need(e, "path"));
-                if (!File.Exists(p)) return Task.FromResult($"File not found: {p}");
-                return Act("files.write", new { op = "trash", path = p }, $"Move “{Path.GetFileName(p)}” to Recycle Bin", _ =>
+                if (!File.Exists(p)) return $"File not found: {p}";
+                if (k.Guardian.Pending().Any(ap => ap.Capability == "files.write" && ap.Args.Contains(p, StringComparison.OrdinalIgnoreCase)))
+                    return $"NOT DONE YET — approval is ALREADY waiting on screen to move “{Path.GetFileName(p)}” to Recycle Bin. Do NOT call file_trash again, do NOT click Explorer or press Delete, and do NOT say it is deleted. Tell the owner plainly to say 'हाँ'/'yes' or press Ctrl+Alt+Y (or click Approve on screen).";
+                var res = await Act("files.write", new { op = "trash", path = p }, $"Move “{Path.GetFileName(p)}” to Recycle Bin", _ =>
                 {
                     Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                     return Task.FromResult(new Outcome(true, $"Moved “{Path.GetFileName(p)}” to Recycle Bin.", !File.Exists(p), new { path = p }));
                 }, c);
+                return res.StartsWith("Waiting")
+                    ? $"NOT DONE YET — waiting for the owner's confirmation on screen to move “{Path.GetFileName(p)}” to Recycle Bin. Ask them ONCE to say 'हाँ'/'yes' or press Ctrl+Alt+Y (or click Approve). Do NOT call file_trash again, do NOT use Explorer/Delete/CMD, and do NOT say the file is gone."
+                    : res;
             }),
             new("file_write", "Create or write a code, web, text, or data file directly on disk (instant, zero Notepad/Terminal typing!). Accepts paths like 'Desktop/calculator.html', '~/Desktop/app.py', or full paths under Desktop/Documents/Downloads/projects. Safe new non-executable files (.html/.css/.js/.py/.md/.txt/.json/.csv) write directly without popups; overwriting existing files or scripts asks via Guardian.", Obj(new { path = S("relative to user profile like 'Desktop/calculator.html', or full path"), content = S("full file contents") }, "path", "content"), async (e, c) =>
             {
@@ -421,14 +426,17 @@ public static class Tools
                 var txt = File.ReadAllText(full, System.Text.Encoding.UTF8);
                 return Task.FromResult(txt.Length > 6000 ? txt[..6000] + "\n... (truncated)" : txt);
             }),
-            new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5'. System shortcuts using Ctrl+Alt or Win are blocked.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
+            new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5', 'k', 'j', 'l', 'f', 'up', 'down'. NEVER call win+r, win+x, or ctrl+alt shortcuts (blocked by OS safety).", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
-                var combo = HandsService.Shortcut(Need(e, "keys")); var app = f == null ? "" : Desk.Name(f);
+                var combo = HandsService.Shortcut(Need(e, "keys")); var app = f == null ? "" : (Desk.Name(f) is { Length: > 0 } nm ? nm : (f.Title.Length > 36 ? f.Title[..36] : f.Title));
                 if (combo == "alt+f4")
                     return Task.FromResult($"Use window(op='close', app='{(app.Length > 0 ? app : e.Str("app") ?? "")}') instead of hotkey('alt+f4').");
-                var safeKey = !run.Foreign && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
-                return Act("input.act", new { app, keys = combo }, $"Press {combo} in {app}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
+                if (combo.Contains("win+") || combo.Contains("ctrl+alt"))
+                    return Task.FromResult($"NOT DONE. System shortcut '{combo}' is blocked for safety. Use app_open, file_find, file_write, or window tools instead.");
+                bool harmlessMediaNav = combo is "k" or "j" or "l" or "f" or "m" or "space" or "tab" or "esc" or "up" or "down" or "left" or "right" or "pageup" or "pagedown" or "home" or "end" or "0" or "1" or "2" or "3" or "4" or "5" or "6" or "7" or "8" or "9";
+                var safeKey = !run.Foreign && (harmlessMediaNav || Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent)) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
+                return Act("input.act", new { app, keys = combo }, $"Press {combo} in {(app.Length > 0 ? app : "active window")}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
             new("move_cursor", "Smoothly move the mouse cursor (NO click, NO drag) to normalized 0..1000 primary-screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). Use this whenever the user asks to move, hover, point, or sweep the cursor around the screen. Never use drag_at just to move the cursor.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" } }, "x", "y"), async (e, c) =>
             {

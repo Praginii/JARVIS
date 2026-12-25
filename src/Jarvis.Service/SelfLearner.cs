@@ -344,7 +344,7 @@ public sealed partial class SelfLearner(Kernel k)
             Interlocked.Exchange(ref _sinceReflect, 0);
             SyncMemoryFile();
             if (fails.Count >= 3)
-                try { await k.Skills.SelfImproveFromLogsAsync(c); } catch (Exception e) { Log.Info("self-improve skipped: " + e.Message); }
+                try { await k.Skills.SelfImproveFromLogsAsync(force: false, c: c); } catch (Exception e) { Log.Info("self-improve skipped: " + e.Message); }
             Log.Info($"self-learn distilled {factsAdded} facts, {notesAdded} app notes (up to turn {lastId})");
             return (factsAdded, notesAdded);
         }

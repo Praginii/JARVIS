@@ -80,7 +80,7 @@ public sealed class Host : IDisposable
         k.On("learn.now", async _ => { var (f, n) = await k.Learner.ReflectAsync(40, _stop.Token); return new { facts = f, appNotes = n }; });
         k.On("skills", _ => Task.FromResult<object?>(k.Skills.List()));
         k.On("skills.learn", async a => await k.Skills.LearnFromWebAsync(a.Str("topic") ?? "", _stop.Token));
-        k.On("skills.improve", async _ => await k.Skills.SelfImproveFromLogsAsync(_stop.Token));
+        k.On("skills.improve", async _ => await k.Skills.SelfImproveFromLogsAsync(force: true, c: _stop.Token));
         k.On("phone.pair", a => Task.FromResult<object?>(k.Connectors.Get<Phone>().Pair(a.Str("url") ?? ""))); k.On("phone.unpair", async _ => { await k.Connectors.Get<Phone>().Unpair(_stop.Token); return new { ok = true }; });
         k.On("cut.silence", async a => { var f = a.Str("file")!; return await k.Guardian.Run(new("media.process", new { file = f }, Origin.Owner, "command", "Remove silence"), $"Remove silence from a copy of {Path.GetFileName(f)}", c => Media.CutSilence(f, pause: a.Num("pause") ?? .7, c: c)); });
     }

@@ -313,6 +313,19 @@ public sealed class Conversation : IVoice, IDisposable
                 l.TurnDone += () =>
                 {
                     _replying = _calling = false; Settle(); var eye = _eye; _eye = false; string heard, said; lock (_text) { heard = _heard; said = _said; _heard = _said = ""; } _run.Turn(); Interlocked.Increment(ref _piece); Spoken(heard, eye && said.Length == 0 ? "(Sharingan)" : said);
+                    // Detect stuck canned-refusal loops (observed in live logs 2026-12-25: 6x consecutive "I'm just a language model and can't help with that.").
+                    if (!eye && Regex.IsMatch(said, @"I['’]?m just a language model and can['’]?t help|as an ai language model", RegexOptions.IgnoreCase))
+                    {
+                        if (++_refusalStreak >= 2)
+                        {
+                            _refusalStreak = 0; _thread.Handle = null; _thread.Model = null;
+                            Log.Info("live voice stuck in refusal loop; reconnecting fresh session");
+                            l.Close();
+                            if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) _ = Task.Run(Live);
+                            return;
+                        }
+                    }
+                    else if (said.Trim().Length > 0) _refusalStreak = 0;
                     // Saying it was done is not doing it. Once per request, the model is told that nothing ran.
                     if (!eye && !_checked && heard.Length > 0 && ask == null && _run.Verified + _run.Failed == _acts && Assistant.Claims(said) && !Regex.IsMatch(heard, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase)) { _checked = true; _run.Words = heard; Log.Info("voice claimed without acting; told so"); _ = l.Tell("[Check by JARVIS's own system, not from the owner] You said you did something, but no tool ran, so nothing happened. Call the right tool for the owner's last request now. If none fits, tell them plainly that it has not been done.").ContinueWith(t => Log.Error("live tell", t.Exception!), TaskContinuationOptions.OnlyOnFaulted); }
                     if (_tour != null) { Onward(); return; }
@@ -348,10 +361,16 @@ public sealed class Conversation : IVoice, IDisposable
     /// <summary>A yes or no in the owner's own words answers the question on screen as soon as it is heard, not when the model has finished talking.</summary>
     void Agreed()
     {
-        lock (_agree) if (_yes == null && _heard.Length > 0 && Router.Read(_heard.Trim())?.Name is "approve" or "decline" && k.Guardian.Pending().Count > 0) _yes = k.Assistant.Ask(_heard.Trim(), "voice", false);
+        lock (_agree)
+        {
+            if (_yes != null || _heard.Length == 0 || k.Guardian.Pending().Count == 0) return;
+            var h = _heard.Trim();
+            if (Router.Read(h)?.Name is "approve" or "decline" || Assistant.IsBareApproval(h) || Assistant.IsBareDecline(h))
+                _yes = k.Assistant.Ask(h, "voice", false);
+        }
     }
     readonly Lock _agree = new(); readonly Lock _text = new(); volatile Task<Reply>? _yes;
-    volatile bool _eye, _checked; int _piece; int _acts; bool _asked => DateTime.UtcNow - _speechAt < TimeSpan.FromSeconds(20);
+    volatile bool _eye, _checked; int _piece; int _acts; int _refusalStreak; bool _asked => DateTime.UtcNow - _speechAt < TimeSpan.FromSeconds(20);
     void Spoken(string heard, string said)
     {
         if (heard.Trim().Length == 0) return;
@@ -361,7 +380,7 @@ public sealed class Conversation : IVoice, IDisposable
         k.Learner.AppendTurn("owner", h, "voice");
         if (sd.Length > 0) k.Learner.AppendTurn("jarvis", sd, "voice");
         _ = k.Learner.ReflectIfDueAsync().ContinueWith(t => Log.Error("reflect", t.Exception!), TaskContinuationOptions.OnlyOnFaulted);
-        var i = Router.Read(h); if (i?.Name is "stop") { k.Assistant.Interrupt(); Rest(); } else if (i?.Name is "rest") { Hush(); Rest(); } else if (_yes == null && i?.Name is ("approve" or "decline") && k.Guardian.Pending().Count > 0) _ = k.Assistant.Ask(h, "voice", false);
+        var i = Router.Read(h); if (i?.Name is "stop") { k.Assistant.Interrupt(); Rest(); } else if (i?.Name is "rest") { Hush(); Rest(); } else if (_yes == null && k.Guardian.Pending().Count > 0 && (i?.Name is ("approve" or "decline") || Assistant.IsBareApproval(h) || Assistant.IsBareDecline(h))) _ = k.Assistant.Ask(h, "voice", false);
     }
 
     string Persona()
@@ -377,7 +396,7 @@ public sealed class Conversation : IVoice, IDisposable
             1) For ANY named button, link, tab, menu, or toolbar icon (Chrome, File Explorer, Paint ribbon, etc.): ALWAYS call screen_look then press(number).
             2) For unlabelled spots (canvas, slider, exact pixel location): FIRST call vision_grid (or vision_zoom(x1,y1,x2,y2) for tiny icons, Paint color swatches, or close-up precision), read the exact yellow full-screen 0..1000 edge numbers, THEN call click_at(x, y) or drag_at(x1,y1,x2,y2). Blind click_at/drag_at without a fresh grid/zoom frame is blocked in code.
             3) For YouTube and video players: ALWAYS use hotkey instead of clicking the thin progress bar: k = play/pause, j = -10s, l = +10s, left/right = -5s/+5s, 0..9 = jump to 0%..90% (so 5 = 50%), f = fullscreen. NEVER press m to lower volume (m toggles MUTE). For YouTube PLAYER volume (not Windows master volume), click/focus the video and press down/up arrows (5% per press).
-            4) To create code, calculators, scripts, or websites, ALWAYS call file_write(path, content) directly (e.g. Desktop/calculator.html or Desktop/calculator.py) — NEVER open Notepad or Terminal to type multi-line code! Prefer single-file HTML/CSS/JS or zero-dependency Python tkinter, verify with file_read, and open .html files with file_open. To find and play a specific YouTube video, call youtube_search(query) FIRST, then page_open on the returned watch URL directly (1 tab only — do NOT open Edge and YouTube homepage first!). To delete a file safely, find its path with file_find and call file_trash(path) — NEVER open the file or press Delete/Enter blindly in Explorer. To close an app, use window(op='close', app='...') — never hotkey('alt+f4'). You cannot approve JARVIS's own confirmation popups by pressing Enter or clicking; let the owner say yes/approve directly. To JUST move or sweep the mouse cursor around (no click, no drag), ALWAYS call move_cursor(x, y) — NEVER use drag_at just to move the pointer. You CAN draw straight lines, rectangles, and shapes in Paint using drag_at(x1,y1,x2,y2) after selecting the shape/brush via screen_look + press. For multi-step research, planning, or coding analysis in the background without blocking conversation, spawn an autonomous sub-agent with agent_spawn (check with agent_list/agent_status, cancel with agent_stop). You can autonomously learn new topics from the internet and save reusable skills via skill_learn_web(topic), inspect/read skills via skill_list/skill_read, and refine yourself from past mistakes via self_improve.{AppNotes.PromptBlock(k.Settings, Jarvis.Hands.Desk.Working()?.App)}{k.Skills.RelevantBlock(Jarvis.Hands.Desk.Working()?.App, 2)}{k.Learner.ContextBlock()}
+            4) To create code, calculators, scripts, or websites, ALWAYS call file_write(path, content) directly (e.g. Desktop/calculator.html or Desktop/calculator.py) — NEVER open Notepad or Terminal to type multi-line code! Prefer single-file HTML/CSS/JS or zero-dependency Python tkinter, verify with file_read, and open .html files with file_open. To find and play a specific YouTube video, call youtube_search(query) FIRST, then page_open on the returned watch URL directly (1 tab only — do NOT open Edge and YouTube homepage first!). To delete a file safely, find its path with file_find and call file_trash(path) ONCE — if it says waiting for approval, STOP and ask the owner once to say 'हाँ'/'yes' or press Ctrl+Alt+Y; NEVER call file_trash again, NEVER open the file, NEVER press Delete/Enter blindly in Explorer, and NEVER claim the file is gone until a tool confirms it. To close an app, use window(op='close', app='...') — never hotkey('alt+f4'). NEVER call hotkey with win+r, win+x, or ctrl+alt (blocked for OS safety). You cannot approve JARVIS's own confirmation popups by pressing Enter or clicking; let the owner say yes/approve directly. To JUST move or sweep the mouse cursor around (no click, no drag), ALWAYS call move_cursor(x, y) — NEVER use drag_at just to move the pointer. You CAN draw straight lines, rectangles, and shapes in Paint using drag_at(x1,y1,x2,y2) after selecting the shape/brush via screen_look + press. For multi-step research, planning, or coding analysis in the background without blocking conversation, spawn an autonomous sub-agent with agent_spawn (check with agent_list/agent_status, cancel with agent_stop). You can autonomously learn new topics from the internet and save reusable skills via skill_learn_web(topic), inspect/read skills via skill_list/skill_read, and refine yourself from past mistakes via self_improve. IMPORTANT: Saved skills are Markdown reference SOPs only — learning a skill NEVER adds new camera/face-recognition/hardware code or capabilities; be honest about what tools you actually have.{AppNotes.PromptBlock(k.Settings, Jarvis.Hands.Desk.Working()?.App)}{k.Skills.RelevantBlock(Jarvis.Hands.Desk.Working()?.App, 2)}{k.Learner.ContextBlock()}
             Their order is enough. Never ask "shall I?" or ask for permission before opening, closing, clicking, playing, typing or switching something they told you to: do it, then say so in a few words. If a tool itself says approval is needed, and only then, ask once. To close an app use window with close.
             For files, search yourself with file_find using the words they gave, then open the best match. Never ask for an exact file name.
             When they want something explained or shown visually, or ask for information about a topic "in visual style", call explain: it opens your own window with pictures and tabs, and you talk them through it. Use guide for "next tab", a tab by name, "continue" or "stop" while it is open.

@@ -66,4 +66,32 @@ public sealed class SkillWorkshopTests : IDisposable
         var content = await tools["file_read"].Run(Json.Element(new { path }), default);
         Assert.Equal("<h1>Calculator</h1>", content);
     }
+
+    [Fact]
+    public void Deduplication_approvals_playback_and_claims_regressions()
+    {
+        // Duplicate skill detection (prevents file-deletion-approval-handling spam)
+        var dup = k.Skills.FindSimilar(
+            "efficient-file-deletion-handling",
+            "Avoid repetitive UI clicks; use file_trash directly to move files to recycle bin.",
+            ["move to recycle bin", "delete file", "file_trash"]);
+        Assert.NotNull(dup);
+        Assert.Equal("safe-file-delete", dup!.Slug);
+
+        // Bare Hindi/Hinglish/English approvals
+        Assert.True(Assistant.IsBareApproval("ठीक।"));
+        Assert.True(Assistant.IsBareApproval("ओके"));
+        Assert.True(Assistant.IsBareApproval("हाँ कर दो"));
+        Assert.True(Assistant.IsBareApproval("ok"));
+        Assert.True(Assistant.IsBareDecline("मत करो"));
+        Assert.False(Assistant.IsBareApproval("ठीक नहीं है"));
+
+        // Hindi idiomatic "इधर-उधर मत" and advertisement/skip words
+        Assert.True(Jarvis.Core.Mind.Onscreen.Wanted("जो काम किया है, उसको पूरा करो, इधर-उधर मत—"));
+        Assert.True(Jarvis.Core.Mind.Onscreen.Wanted("लोरी में तो एडवर्टाइजमेंट चल रहा है"));
+
+        // Reassurance phrases should not trigger false-positive "voice claimed without acting"
+        Assert.False(Assistant.Claims("मैं अपने सिस्टम को और बेहतर बना रहा हूँ ताकि हर परिणाम की पुष्टि हो सके।"));
+        Assert.True(Assistant.Claims("मैंने फाइल खोल दिया है।"));
+    }
 }

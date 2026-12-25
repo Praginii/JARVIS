@@ -26,6 +26,20 @@ public sealed partial class Assistant(Kernel k)
     /// <summary>Stops thinking and speaking at once. Used by "stop", barge-in and the emergency key.</summary>
     public void Interrupt() { _run.Cancel(); k.Voice?.Hush(); k.Core("cut"); }
 
+    /// <summary>Matches short standalone owner approvals ("yes", "ok", "ठीक", "हाँ कर दो", etc.) only while an approval is pending.</summary>
+    public static bool IsBareApproval(string text)
+    {
+        var t = (text ?? "").Trim().TrimEnd('.', '!', '।', ',').ToLowerInvariant();
+        return Regex.IsMatch(t, @"^(yes|yeah|yep|ok|okay|sure|allow|approve|yes please|yes sir|go ahead|do it|haan|ha|ji|haan ji|haan sir|haan kar do|kar do|kar dijiye|theek|theek hai|thik hai|ओके|ओक|ठीक|ठीक है|हाँ|हां|हाँ जी|हां जी|हाँ सर|हाँ कर दो|हां कर दो|जी|कर दो|कर दीजिए)$");
+    }
+
+    /// <summary>Matches short standalone owner declines ("no", "cancel", "मत करो", etc.) only while an approval is pending.</summary>
+    public static bool IsBareDecline(string text)
+    {
+        var t = (text ?? "").Trim().TrimEnd('.', '!', '।', ',').ToLowerInvariant();
+        return Regex.IsMatch(t, @"^(no|nope|cancel|don't|do not|no thanks|nahi|nahin|mat karo|rehne do|नहीं|नहि|मत करो|रहने दो|रद्द करो)$");
+    }
+
     public async Task<Reply> Ask(string text, string via = "typed", bool speak = true, CancellationToken outer = default)
     {
         var w = Stopwatch.StartNew(); var lang = Router.Language(text); 
@@ -35,7 +49,7 @@ public sealed partial class Assistant(Kernel k)
         if (said && k.Explainer.Wanted(text) is { } at && k.Voice != null) { k.Explainer.Point(at.Tab, at.Card); _ = k.Voice.Tour(at, lang); return new("", null, lang, "guide", Ms: w.Elapsed.TotalMilliseconds); }
         var i = k.Workflows.Read(text); var many = i == null ? Router.Several(text) : null; i ??= many == null ? Router.Read(text) : null; Reply r;
         // A bare yes or no is an answer only while a question is on screen; otherwise it belongs to the conversation.
-        if (i == null && k.Guardian.Pending().Count > 0) { var t = text.Trim().TrimEnd('.', '!', '।').ToLowerInvariant(); if (Regex.IsMatch(t, @"^(yes|yeah|yep|yes please|go ahead|do it|haan|ha|ji|haan ji|kar do|ठीक है|हाँ|हां|जी|कर दो)$")) i = new("approve", lang, []); else if (Regex.IsMatch(t, @"^(no|nope|don't|do not|no thanks|nahi|nahin|mat karo|rehne do|नहीं|मत करो|रहने दो)$")) i = new("decline", lang, []); }
+        if (i == null && k.Guardian.Pending().Count > 0) { if (IsBareApproval(text)) i = new("approve", lang, []); else if (IsBareDecline(text)) i = new("decline", lang, []); }
         // Stopping must never wait its turn.
         if (i?.Name == "stop") { Interrupt(); k.Pipe.Broadcast("clear"); r = new(L(lang, "Stopped.", "Ruk gaya.", "रुक गया।"), null, lang, "stop", Ms: w.Elapsed.TotalMilliseconds); k.Mood("idle"); return r; }
         await _turn.WaitAsync(outer);
@@ -407,7 +421,9 @@ public sealed partial class Assistant(Kernel k)
 
     /// <summary>Whether an answer says something was done, or promises to do it.</summary>
     static readonly Tool None = new("none_fits", "Use this when no other tool can do what was asked.", new { type = "object", properties = new { } }, (_, _) => Task.FromResult("Nothing was done. Tell the owner plainly that you can't do this."));
-    public static bool Claims(string t) => Regex.IsMatch(t, @"\bI(['’]ve| have|['’]ll| will|['’]m| am)( now| just| already| also)? (set|paus|play|open|clos|lower|rais|turn|mut|add|sav|creat|schedul|remind|sen[dt]|mov|delet|cancel|mark|remov|minimi|maximi|arrang|start|stopp|updat|wak|notif|mak)\w*|(?<!nahin? )\b(kar|laga|khol|bana|chala|rok|bhej|dila|rakh|utha) (diya|di|diye|dunga|doonga|dungi|raha|rahi)\b|(?<!नहीं )(कर|लगा|खोल|बना|चला|रोक|भेज|दिला|उठा) (दिया|दी|दिए|दूँगा|दूंगा|रहा|रही)", RegexOptions.IgnoreCase);
+    public static bool Claims(string t) =>
+        !Regex.IsMatch(t, @"बेहतर बना रहा|सीख ली|एकीकृत हो जाए|कोशिश कर रहा|इंतज़ार कर रहा|नज़र रखे हुए", RegexOptions.IgnoreCase)
+        && Regex.IsMatch(t, @"\bI(['’]ve| have|['’]ll| will|['’]m| am)( now| just| already| also)? (set|paus|play|open|clos|lower|rais|turn|mut|add|sav|creat|schedul|remind|sen[dt]|mov|delet|cancel|mark|remov|minimi|maximi|arrang|start|stopp|updat|wak|notif|mak)\w*|(?<!nahin? )\b(kar|laga|khol|bana|chala|rok|bhej|dila|rakh|utha) (diya|di|diye|dunga|doonga|dungi|raha|rahi)\b|(?<!नहीं )(कर|लगा|खोल|बना|चला|रोक|भेज|दिला|उठा) (दिया|दी|दिए|दूँगा|दूंगा|रहा|रही)", RegexOptions.IgnoreCase);
 
     string Unconnected() => k.Connectors?.All.Where(x => x.Missing() != null).Select(x => x.Name).ToArray() is { Length: > 0 } n ? Phrase.List(n) : "nothing";
 

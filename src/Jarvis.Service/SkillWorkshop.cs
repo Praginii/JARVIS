@@ -29,6 +29,35 @@ public sealed partial class SkillWorkshop
     readonly Kernel k;
     readonly Lock _gate = new();
     readonly string _dir;
+    long _lastImprovedSeq;
+    DateTimeOffset _lastImprovedAt = DateTimeOffset.MinValue;
+
+    static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "the", "and", "for", "with", "that", "this", "from", "into", "when", "avoid", "handling", "approval", "awareness", "safety", "playbook", "skill", "using", "use", "via", "not", "are", "you", "your", "can", "all", "one", "only", "new", "more", "most", "guide", "overview", "context", "efficient", "proper", "safe"
+    };
+
+    /// <summary>Token-overlap check so self-improve doesn't spawn duplicate skills like file-deletion-approval-handling + efficient-file-deletion-handling.</summary>
+    public SkillDoc? FindSimilar(string name, string summary, IEnumerable<string> triggers)
+    {
+        static HashSet<string> Tokens(string text) => Regex.Matches((text ?? "").ToLowerInvariant(), @"[\p{L}\p{N}]{3,}")
+            .Select(m => m.Value)
+            .Where(t => !StopWords.Contains(t))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var cand = Tokens(name + " " + summary + " " + string.Join(' ', triggers));
+        if (cand.Count == 0) return null;
+        foreach (var existing in List())
+        {
+            if (string.Equals(existing.Slug, SlugOf(name), StringComparison.OrdinalIgnoreCase)) return existing;
+            var have = Tokens(existing.Name + " " + existing.Summary + " " + string.Join(' ', existing.Triggers));
+            if (have.Count == 0) continue;
+            var overlap = cand.Intersect(have, StringComparer.OrdinalIgnoreCase).Count();
+            var jaccard = overlap / (double)cand.Union(have, StringComparer.OrdinalIgnoreCase).Count();
+            if (overlap >= 2 && jaccard >= 0.35 || overlap >= 3) return existing;
+        }
+        return null;
+    }
 
     [GeneratedRegex(@"[^\p{L}\p{N}-]+")]
     private static partial Regex NonSlug();
@@ -306,6 +335,7 @@ public sealed partial class SkillWorkshop
             You are JARVIS's Skill Workshop.
             Distill the provided verified public sources into a reusable, practical SKILL.md playbook so JARVIS knows how to help with this topic in future sessions.
             Rules:
+            - FIRST check relevance: if the sources are off-topic, generic historical trivia, or unrelated to the requested topic (e.g., Windows Vista history when asked about modern Windows automation, or movie previsualization when asked about live camera code), return empty name ("") and empty instructions ("").
             - Stick strictly to facts present in the sources (never invent commands, links, or claims).
             - Never store passwords, API keys, or executable exploit scripts.
             - Keep instructions concise, structured as numbered steps or bullet points (under 2000 chars).
@@ -333,12 +363,14 @@ public sealed partial class SkillWorkshop
         var content = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "{}";
         var parsed = JsonDocument.Parse(content).RootElement;
 
-        var name = parsed.Str("name") ?? topic;
+        var name = (parsed.Str("name") ?? "").Trim();
+        var body = (parsed.Str("instructions") ?? "").Trim();
+        if (name.Length < 3 || body.Length < 12)
+            throw new InvalidOperationException($"The public sources found for “{topic}” weren't relevant enough to build a useful skill.");
         var summary = parsed.Str("summary") ?? $"Learned overview and workflow for {topic}";
         var triggers = parsed.TryGetProperty("triggers", out var tr) && tr.ValueKind == JsonValueKind.Array
             ? tr.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToArray()
             : [topic.ToLowerInvariant()];
-        var body = parsed.Str("instructions") ?? "Review verified sources before acting.";
         var keyFact = parsed.Str("key_fact") ?? "";
 
         var doc = Save(name, summary, triggers, body, source: $"web-research ({topic})");
@@ -355,23 +387,27 @@ public sealed partial class SkillWorkshop
     /// Self-improvement pass: reads recent failed/blocked/unverified ledger actions and recent turns,
     /// then creates or refines a targeted <c>SKILL.md</c> lesson so JARVIS improves itself from real mistakes.
     /// </summary>
-    public async Task<SkillDoc?> SelfImproveFromLogsAsync(CancellationToken c = default)
+    public async Task<SkillDoc?> SelfImproveFromLogsAsync(bool force = false, CancellationToken c = default)
     {
         if (!k.Cloud.Available) return null;
+        if (!force && k.Clock.Now - _lastImprovedAt < TimeSpan.FromMinutes(30)) return null;
+        var maxSeq = Convert.ToInt64(k.Db.Scalar("SELECT COALESCE(MAX(seq),0) FROM ledger WHERE phase IN ('failed','asked','done-unverified')") ?? 0L);
+        if (!force && maxSeq <= _lastImprovedSeq) return null;
         var fails = k.Db.Query(
-            "SELECT phase, capability, objective, detail FROM ledger WHERE phase IN ('failed','asked','done-unverified') ORDER BY seq DESC LIMIT 18",
-            null,
+            "SELECT phase, capability, objective, detail FROM ledger WHERE seq > $from AND phase IN ('failed','asked','done-unverified') ORDER BY seq DESC LIMIT 18",
+            new { from = force ? 0L : _lastImprovedSeq },
             r => $"- {r.Str("phase")} | {r.Str("capability")} | {r.Str("objective")} -> {r.Str("detail")}");
-        if (fails.Count == 0) return null;
+        if (fails.Count < (force ? 1 : 3)) return null;
 
         var existing = string.Join(", ", List().Select(s => $"{s.Slug} ({s.Summary})"));
         var sys = """
             You are JARVIS's self-improvement engine.
             Analyze the recent failed/blocked/unverified actions and write ONE high-value reusable skill (SOP playbook) that prevents the most important recurring mistake.
             Rules:
+            - Do NOT create a duplicate skill if an existing skill already covers the same topic (like file deletion, coding via file_write, approval prompts, or cursor targeting). Return empty name ("") instead!
             - Never weaken safety, approvals, or Guardian rules.
-            - Be specific and actionable using JARVIS's real tools (screen_look, press, vision_zoom, click_at, drag_at, move_cursor, youtube_search, file_trash, window, hotkey, agent_spawn).
-            - Return empty name ("") if no new lesson is needed.
+            - Be specific and actionable using JARVIS's real tools (screen_look, press, vision_zoom, click_at, drag_at, move_cursor, youtube_search, file_write, file_trash, window, hotkey, agent_spawn).
+            - Return empty name ("") if no genuinely new lesson is needed.
             """;
         var schema = JsonNode.Parse("""
             {
@@ -392,6 +428,8 @@ public sealed partial class SkillWorkshop
         var resp = await k.Cloud.Chat(msgs, null, false, 700, schema, c);
         var content = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "{}";
         var parsed = JsonDocument.Parse(content).RootElement;
+        _lastImprovedSeq = maxSeq;
+        _lastImprovedAt = k.Clock.Now;
         var name = (parsed.Str("name") ?? "").Trim();
         if (name.Length < 3) return null;
         var summary = parsed.Str("summary") ?? "Self-improvement playbook from recent logs.";
@@ -400,6 +438,12 @@ public sealed partial class SkillWorkshop
             : ["error", "retry"];
         var body = parsed.Str("instructions") ?? "";
         if (body.Length < 12) return null;
+
+        if (FindSimilar(name, summary, triggers) is { } dup)
+        {
+            Log.Info($"self-improve skipped duplicate skill '{name}' (already covered by '{dup.Slug}')");
+            return null;
+        }
 
         var doc = Save(name, summary, triggers, body, source: "self-improve");
         Log.Info($"self-improve created/updated skill '{doc.Slug}'");
