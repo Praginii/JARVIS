@@ -424,7 +424,7 @@ public sealed partial class Assistant(Kernel k)
     /// <summary>Whether an answer says something was done, or promises to do it.</summary>
     static readonly Tool None = new("none_fits", "Use this when no other tool can do what was asked.", new { type = "object", properties = new { } }, (_, _) => Task.FromResult("Nothing was done. Tell the owner plainly that you can't do this."));
     public static bool Claims(string t) =>
-        !Regex.IsMatch(t, @"बेहतर बना रहा|सीख ली|एकीकृत हो जाए|कोशिश कर रहा|इंतज़ार कर रहा|नज़र रखे हुए", RegexOptions.IgnoreCase)
+        !Regex.IsMatch(t, @"बेहतर बना रहा|बारीक कर रहा|काम कर रहा|प्रयास कर रहा|सीख ली|एकीकृत हो जाए|कोशिश कर रहा|इंतज़ार कर रहा|नज़र रखे हुए|प्रोसेस कर रहा|सुधार कर रहा", RegexOptions.IgnoreCase)
         && Regex.IsMatch(t, @"\bI(['’]ve| have|['’]ll| will|['’]m| am)( now| just| already| also)? (set|paus|play|open|clos|lower|rais|turn|mut|add|sav|creat|schedul|remind|sen[dt]|mov|delet|cancel|mark|remov|minimi|maximi|arrang|start|stopp|updat|wak|notif|mak)\w*|(?<!nahin? )\b(kar|laga|khol|bana|chala|rok|bhej|dila|rakh|utha) (diya|di|diye|dunga|doonga|dungi|raha|rahi)\b|(?<!नहीं )(कर|लगा|खोल|बना|चला|रोक|भेज|दिला|उठा) (दिया|दी|दिए|दूँगा|दूंगा|रहा|रही)", RegexOptions.IgnoreCase);
 
     string Unconnected() => k.Connectors?.All.Where(x => x.Missing() != null).Select(x => x.Name).ToArray() is { Length: > 0 } n ? Phrase.List(n) : "nothing";

@@ -101,7 +101,12 @@ public sealed class SkillWorkshopTests : IDisposable
 
         // Reassurance phrases should not trigger false-positive "voice claimed without acting"
         Assert.False(Assistant.Claims("मैं अपने सिस्टम को और बेहतर बना रहा हूँ ताकि हर परिणाम की पुष्टि हो सके।"));
+        Assert.False(Assistant.Claims("मैं अपनी पॉइंटर कंट्रोल की सटीकता को बेहतर बनाने के लिए काम कर रहा हूँ।"));
+        Assert.False(Assistant.Claims("मैं अपनी सटीकता और बारीक कर रहा हूँ।"));
         Assert.True(Assistant.Claims("मैंने फाइल खोल दिया है।"));
+        var gTools = Tools.For(k, k.Assistant, "test", "en", new Run(), (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+        Assert.Contains("25", Json.Write(gTools["vision_grid"].Parameters));
+        Assert.Contains("40x40", gTools["vision_grid"].What);
     }
 
     [Fact]

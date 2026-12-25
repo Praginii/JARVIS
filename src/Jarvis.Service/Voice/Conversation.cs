@@ -18,7 +18,7 @@ public enum Talk { Off, Waiting, Listening, Thinking, Speaking }
 public sealed class Conversation : IVoice, IDisposable
 {
     readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly CpuStt _cpuAsr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
-    Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1); readonly Timer _tick;
+    Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1), _liveGate = new(1, 1); readonly Timer _tick;
     DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt, _awaitingSince; volatile string _said = "", _heard = ""; string _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone, _connecting, _awaitingReply, _stopHandled, _quotaBlocked; int _activeCalls; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
     double FollowupSeconds => Math.Clamp(k.Settings.Number("voice.followup", 12), 5, 30);
     bool HasPendingApproval => k.Guardian.Pending().Count > 0;
@@ -319,10 +319,14 @@ public sealed class Conversation : IVoice, IDisposable
 
     async Task Live()
     {
-        foreach (var model in new[] { k.Settings.Get("voice.model", "gemini-4-live"), k.Settings.Get("voice.model2", "gemini-live-1") })
+        if (!await _liveGate.WaitAsync(0)) return; // single-flight: never open two Live WebSockets simultaneously
+        try
         {
-            for (int attempt = 0; attempt < 2; attempt++)
+            if (_live?.Open == true) return;
+            foreach (var model in new[] { k.Settings.Get("voice.model", "gemini-4-live"), k.Settings.Get("voice.model2", "gemini-live-1") })
             {
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
                 var l = new LiveSession(k.Secrets, k.Settings, k.Usage, model, _thread, _endpoint); _run = new(); string? ask = null;
                 var tools = Tools.For(k, k.Assistant, "spoken request", "en", _run, (id, s) => { ask = id; k.Show(s); }, s => k.Show(s)).Where(t => !LiveExcluded.Contains(t.Name)).ToList();
                 // Known commands take the same fast path as typing. It is offered to the model as one tool so nothing is duplicated.
@@ -378,18 +382,20 @@ public sealed class Conversation : IVoice, IDisposable
                     if (_tour != null) { Onward(); return; }
                     _ = _out.Drained().ContinueWith(_ => { if (State is Talk.Speaking or Talk.Thinking && !_replying && !_awaitingReply && Volatile.Read(ref _activeCalls) == 0 && !HasPendingApproval && _open) { k.Core("close"); _until = DateTime.UtcNow.AddSeconds(FollowupSeconds); Set(Talk.Listening); } }, TaskScheduler.Default);
                 };
-                l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); _quotaBlocked = e.Quota; if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); if (Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; } _replying = false; _awaitingReply = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && _open) _ = Task.Run(async () => { if (Expired(e.Message)) await Task.Delay(1200); await Live(); }); else { Set(Talk.Listening); if (AnyStt) _ = Task.Run(() => ReadyStt()); } } };
+                l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); _quotaBlocked = e.Quota; if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); if (Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; } _replying = false; _awaitingReply = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && _open) _ = Task.Run(async () => { if (Expired(e.Message) || e.Message.Contains("dropped", StringComparison.OrdinalIgnoreCase)) await Task.Delay(1500); await Live(); }); else { Set(Talk.Listening); if (AnyStt) _ = Task.Run(() => ReadyStt()); } } };
                 try { await l.Connect(Persona(), tools, default); _live = l; _why = ""; _quotaBlocked = false; return; }
                 catch (LiveClosed e)
                 {
                     Log.Info($"{model}: {e.Message}"); _why = e.Message; l.Dispose();
-                    if (attempt == 0 && Expired(e.Message) && _thread.Handle != null) { _thread.Handle = null; _thread.Model = null; Log.Info($"{model}: cleared expired session handle, retrying fresh"); await Task.Delay(800); continue; }
+                    if (attempt == 0 && Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; Log.Info($"{model}: cleared expired session handle, retrying fresh"); await Task.Delay(1500); continue; }
                     if (e.Quota) { _quotaBlocked = true; _rest = DateTime.UtcNow.AddMinutes(30); }
                     break;
                 }
+                }
             }
+            _rest = _rest > DateTime.UtcNow ? _rest : DateTime.UtcNow.AddMinutes(2); // carry on locally and try again later
         }
-        _rest = _rest > DateTime.UtcNow ? _rest : DateTime.UtcNow.AddMinutes(2); // carry on locally and try again later
+        finally { _liveGate.Release(); }
     }
 
     static bool Expired(string msg) => msg.Contains("not found", StringComparison.OrdinalIgnoreCase) || msg.Contains("expired", StringComparison.OrdinalIgnoreCase) || msg.Contains("already connected", StringComparison.OrdinalIgnoreCase);
@@ -449,7 +455,7 @@ public sealed class Conversation : IVoice, IDisposable
             Cursor targeting & delegation rules:
             0) **MULTI-STEP OR VISUAL PC TASKS -> ALWAYS CALL `pc_task(goal, app)` FIRST!** Whenever the owner asks for a visual or multi-step desktop task (MS Paint drawing + fill + text, multi-step Explorer/browser/app workflows, fixing something on screen), call `pc_task(goal, app)` ONCE instead of firing `drag_at`, `click_at`, `press`, or `type_text` yourself. The thinking operator sees real 0..1000 screenshots, verifies every single step, undoes/fixes mistakes automatically, and only reports done once visibly confirmed. Handle quick 1-step requests directly (open app, volume, media, simple question, single shortcut, single click).
             1) For ANY named button, link, tab, menu, or toolbar icon (Chrome, File Explorer, Paint ribbon, etc.): ALWAYS call screen_look then press(number).
-            2) For unlabelled spots (canvas, slider, exact pixel location): FIRST call vision_grid (or vision_zoom(x1,y1,x2,y2) for tiny icons, Paint color swatches, or close-up precision), read the exact yellow full-screen 0..1000 edge numbers, THEN call click_at(x, y) or drag_at(x1,y1,x2,y2). Blind click_at/drag_at without a fresh grid/zoom frame is blocked in code.
+            2) For unlabelled spots (canvas, slider, exact pixel location, desktop icons): FIRST call vision_grid (default fine 20x20 step=50; pass step=25 for ultra-fine 40x40 cells when the owner asks for a smaller grid or tiny icons!) or vision_zoom(x1,y1,x2,y2) for close-up precision, read the exact yellow full-screen 0..1000 edge numbers, THEN call move_cursor(x, y), click_at(x, y), or drag_at(x1,y1,x2,y2). Blind click_at/drag_at without a fresh grid/zoom frame is blocked in code.
             3) For YouTube and video players: ALWAYS use hotkey instead of clicking the thin progress bar: k = play/pause, j = -10s, l = +10s, left/right = -5s/+5s, 0..9 = jump to 0%..90% (so 5 = 50%), f = fullscreen. NEVER press m to lower volume (m toggles MUTE). For YouTube PLAYER volume (not Windows master volume), click/focus the video and press down/up arrows (5% per press).
             4) To create code, calculators, scripts, or websites, ALWAYS call file_write(path, content) directly (e.g. Desktop/calculator.html or Desktop/calculator.py) — NEVER open Notepad or Terminal to type multi-line code! To change specific lines in an EXISTING file, call file_edit(path, old_text, new_text) instead of rewriting the whole file; to explore a codebase, use file_list and code_search first. Prefer single-file HTML/CSS/JS or zero-dependency Python tkinter, verify with file_read, and open .html files with file_open. For system/PowerShell/CMD commands (including Administrator tasks via elevated=true), call terminal_run(command, shell, elevated) instead of opening CMD/Terminal and typing blindly; terminal_run asks once via Guardian (Approve or Ctrl+Alt+Y) and captures real output. To find and play a specific YouTube video, call youtube_search(query) FIRST, then page_open on the returned watch URL directly (1 tab only — do NOT open Edge and YouTube homepage first!). To delete a file safely, find its path with file_find and call file_trash(path) ONCE — if it says waiting for approval, STOP and ask the owner once to say 'हाँ'/'yes' or press Ctrl+Alt+Y; NEVER call file_trash again, NEVER open the file, NEVER press Delete/Enter blindly in Explorer, and NEVER claim the file is gone until a tool confirms it. To close an app, use window(op='close', app='...') — never hotkey('alt+f4'). NEVER call hotkey with win+r, win+x, or ctrl+alt (blocked for OS safety). You cannot approve JARVIS's own confirmation popups by pressing Enter or clicking; let the owner say yes/approve directly. To JUST move or sweep the mouse cursor around (no click, no drag), ALWAYS call move_cursor(x, y) — NEVER use drag_at just to move the pointer. You CAN draw straight lines, rectangles, and shapes in Paint using drag_at(x1,y1,x2,y2) after selecting the shape/brush via screen_look + press. For multi-step research, planning, or coding analysis in the background without blocking conversation, spawn an autonomous sub-agent with agent_spawn (check with agent_list/agent_status, cancel with agent_stop). You can autonomously learn new topics from the internet and save reusable skills via skill_learn_web(topic), inspect/read skills via skill_list/skill_read, and refine yourself from past mistakes via self_improve. YOU HAVE REAL LOCAL WEBCAM VISION & OFFLINE FACE RECOGNITION: call `camera_start` (live preview window + streams webcam video straight into your voice vision), `camera_look(question)` (describe real-world objects/people/text/gestures), `camera_stop` (turn webcam off immediately), `face_register(name)` (enroll a face locally on this PC only), `face_list`, and `face_forget(name)`. Only turn the camera on when asked, and describe strictly what you actually see.{AppNotes.PromptBlock(k.Settings, Jarvis.Hands.Desk.Working()?.App)}{k.Skills.RelevantBlock(Jarvis.Hands.Desk.Working()?.App, 2)}{k.Learner.ContextBlock()}
             Their order is enough. Never ask "shall I?" or ask for permission before opening, closing, clicking, playing, typing or switching something they told you to: do it, then say so in a few words. If a tool itself says approval is needed, and only then, ask once. To close an app use window with close.

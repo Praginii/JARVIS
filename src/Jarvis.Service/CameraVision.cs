@@ -61,6 +61,11 @@ public sealed partial class CameraVision : IDisposable
 
     public string StartLive(bool showWindow = true, bool streamToVoice = true, int camera = 0)
     {
+        lock (_gate)
+        {
+            if (_live is { HasExited: false } && _streamToVoice == streamToVoice)
+                return "Live camera vision is already running.";
+        }
         var script = FindScript();
         if (script == null) return "NOT DONE. scripts/camera_vision.py was not found next to JARVIS.";
 

@@ -187,37 +187,50 @@ public static class Ocr
     }
 
     /// <summary>
-    /// Captures the primary screen with a crisp labeled 10x10 normalized (0..1000) coordinate grid drawn in memory.
-    /// Major lines sit at 100..900 with readable digit labels on all four edges; faint ticks mark 50-unit halves.
+    /// Captures the primary screen with a crisp labeled normalized (0..1000) coordinate grid drawn in memory.
+    /// Supports gridStep = 25 (ultra-fine 40x40), 50 (default fine 20x20), or 100 (coarse 10x10).
+    /// Major lines sit at 100..900 with labels on all four edges; 50-unit lines are also labeled when gridStep &lt;= 50.
     /// </summary>
-    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default)
+    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default, int gridStep = 50)
     {
         int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
         if (w < 64 || h < 64) return null;
+        int cell = gridStep <= 30 ? 25 : gridStep <= 75 ? 50 : 100;
+        int divisions = 1000 / cell;
         var px = await Task.Run(() =>
         {
             var data = Grab(0, 0, w, h);
-            void Blend(int idx, bool major)
+            void Blend(int idx, int level) // 0=major(100), 1=mid(50), 2=micro(25)
             {
-                if (major) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
-                else { data[idx] = (byte)((data[idx] * 3 + 220) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 200) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3) / 4); }
+                if (level == 0) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
+                else if (level == 1) { data[idx] = (byte)((data[idx] * 2 + 245) / 3); data[idx + 1] = (byte)((data[idx + 1] * 2 + 210) / 3); data[idx + 2] = (byte)((data[idx + 2] * 2 + 60) / 3); }
+                else { data[idx] = (byte)((data[idx] * 3 + 220) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 205) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3 + 120) / 4); }
             }
-            for (int g = 1; g <= 19; g++)
+            for (int g = 1; g < divisions; g++)
             {
-                bool major = (g % 2) == 0;
-                int gx = (int)Math.Round(w * g / 20.0);
-                int gy = (int)Math.Round(h * g / 20.0);
-                int step = major ? 2 : 6;
-                if (gx > 0 && gx < w) for (int y = 0; y < h; y += step) Blend((y * w + gx) * 4, major);
-                if (gy > 0 && gy < h) for (int x = 0; x < w; x += step) Blend((gy * w + x) * 4, major);
-                if (major)
+                int val = g * cell;
+                int level = (val % 100) == 0 ? 0 : (val % 50) == 0 ? 1 : 2;
+                int gx = (int)Math.Round(w * val / 1000.0);
+                int gy = (int)Math.Round(h * val / 1000.0);
+                int pxStep = level == 0 ? 2 : level == 1 ? 3 : 5;
+                if (gx > 0 && gx < w) for (int y = 0; y < h; y += pxStep) Blend((y * w + gx) * 4, level);
+                if (gy > 0 && gy < h) for (int x = 0; x < w; x += pxStep) Blend((gy * w + x) * 4, level);
+                if (level == 0)
                 {
-                    var lbl = (g * 50).ToString();
+                    var lbl = val.ToString();
                     DrawGridLabel(data, w, h, gx, 14, lbl);
                     DrawGridLabel(data, w, h, gx, h - 14, lbl);
                     DrawGridLabel(data, w, h, 24, gy, lbl);
                     DrawGridLabel(data, w, h, w - 24, gy, lbl);
-                    DrawGridLabel(data, w, h, gx, gy, $"{lbl},{lbl}", 1);
+                    if (cell >= 50) DrawGridLabel(data, w, h, gx, gy, $"{lbl},{lbl}", 1);
+                }
+                else if (level == 1)
+                {
+                    var lbl = val.ToString();
+                    DrawGridLabel(data, w, h, gx, 30, lbl, 1);
+                    DrawGridLabel(data, w, h, gx, h - 30, lbl, 1);
+                    DrawGridLabel(data, w, h, 46, gy, lbl, 1);
+                    DrawGridLabel(data, w, h, w - 46, gy, lbl, 1);
                 }
             }
             return data;

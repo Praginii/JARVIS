@@ -269,14 +269,17 @@ public static class Tools
                 var top = (int)Math.Clamp(e.Num("top") ?? 8, 1, 20);
                 return Task.FromResult(Json.Write(Sys.Snapshot(top)));
             }),
-            new("vision_grid", "Capture the live screen with a labeled 10x10 normalized (0..1000) coordinate grid overlay (numbers 100..900 on every edge, faint ticks every 50) and hold it in the voice vision stream for 3.5 seconds. Call this BEFORE click_at(x, y) or drag_at(x1,y1,x2,y2).", Obj(new { }), async (_, c) =>
+            new("vision_grid", "Capture the live screen with a fine labeled normalized (0..1000) coordinate grid overlay (step=50 default 20x20 grid, step=25 ultra-fine 40x40 grid for tiny desktop icons/swatches, step=100 coarse 10x10) and hold it in the voice vision stream for 4 seconds. Call this BEFORE click_at(x, y), move_cursor(x, y), or drag_at(x1,y1,x2,y2).", Obj(new { step = new { type = "integer", @enum = new[] { 25, 50, 100 }, description = "grid cell size in 0..1000 units: 25 (ultra-fine 40x40), 50 (default fine 20x20), 100 (coarse 10x10)" } }), async (e, c) =>
             {
-                var jpg = await Ocr.CaptureGridJpeg(1280, 0.78, c);
+                var rawStep = (int)(e.Num("step") ?? k.Settings.Number("vision.grid_step", 50));
+                int gridStep = rawStep <= 30 ? 25 : rawStep <= 75 ? 50 : 100;
+                var jpg = await Ocr.CaptureGridJpeg(1280, 0.80, c, gridStep);
                 if (jpg == null) return "Could not capture the screen right now.";
-                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 3500);
+                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 4000);
                 var win = Desk.Working();
                 run.MarkVision(win?.Handle ?? 0);
-                return $"Labeled grid frame ready ({jpg.Length / 1024} KB) for “{win?.Title ?? "screen"}”. Major lines are labeled 100..900 on every edge; faint sub-lines mark every 50 units (0,0 = top-left, 1000,1000 = bottom-right). Read the exact coordinates — or call vision_zoom for tiny buttons/colors — then call click_at or drag_at.";
+                int cells = 1000 / gridStep;
+                return $"Fine {cells}x{cells} labeled grid ready (step={gridStep}, {jpg.Length / 1024} KB) for “{win?.Title ?? "screen"}”. Major lines are labeled 100..900 on every edge; mid lines every 50 units are also labeled (0,0 = top-left, 1000,1000 = bottom-right). Call vision_grid(step=25) for even smaller cells or vision_zoom for a close-up, then click_at / move_cursor / drag_at.";
             }),
             new("vision_zoom", "Zoom into a rectangular region of the FULL native-resolution screen (0..1000 coords) with TRUE full-screen coordinate labels on all four edges, and hold it in the voice vision stream for 4.5 seconds. Use this for tiny buttons, MS Paint color swatches, icons, or exact corners before click_at or drag_at.", Obj(new { x1 = new { type = "integer", description = "left 0..1000" }, y1 = new { type = "integer", description = "top 0..1000" }, x2 = new { type = "integer", description = "right 0..1000" }, y2 = new { type = "integer", description = "bottom 0..1000" } }, "x1", "y1", "x2", "y2"), async (e, c) =>
             {
