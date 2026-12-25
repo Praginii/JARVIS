@@ -95,6 +95,7 @@ public sealed partial class Assistant(Kernel k)
     public async Task<Reply> Decide(string id, bool yes, string lang = "en")
     {
         var a = k.Guardian.Decide(id, yes, Origin.Owner); if (a == null) return new(L(lang, "There's nothing waiting for approval.", "Approval ke liye kuch pending nahi hai.", "स्वीकृति के लिए कुछ बाकी नहीं है।"));
+        k.Pipe.Broadcast("approval.done", new { id });
         if (!yes) { _resume.TryRemove(id, out _); _rest = null; return new(L(lang, "Understood. I won't.", "Theek hai, nahi karunga.", "ठीक है, नहीं करूँगा।")); }
         if (!_resume.TryRemove(id, out var go)) return new(L(lang, "That approval is from before I restarted, so please ask me again.", "Main restart hua tha, please dobara boliye.", "मैं दोबारा शुरू हुआ था, कृपया फिर से कहिए।"));
         var o = await go(id); k.Sound(o is { Ok: true, Verified: true } ? "done" : o.Ok ? "tick" : "error"); if (o.Ok && _rest is { } rest && rest.Approval == id) { _rest = null; return await Steps(rest.Name, rest.Left, rest.Done, lang, k.Guardian.Stop, rest.All); }

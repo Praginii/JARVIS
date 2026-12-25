@@ -34,7 +34,18 @@ public sealed class Host : IDisposable
         k.On("ask", async a => await k.Assistant.Ask(a.Str("text") ?? throw new ArgumentException("Say what you need."), a.Str("via") ?? "typed", a.Bool("speak") != false));
         k.On("listen", async _ => { if (k.Voice == null) { k.Show(new("notice", [new Notice("Voice isn't running. Type with Ctrl+Alt+Space, or Ctrl+Alt+I if that one is taken.", "quiet")], null, 5)); return null; } await k.Voice.Listen(); return null; });
         k.On("dismissed", _ => { k.Voice?.Hush(); k.Keeper.Dismiss(); return Done; });
-        k.On("approve", async a => Shown(await k.Assistant.Decide(a.Str("id")!, true))); k.On("decline", async a => Shown(await k.Assistant.Decide(a.Str("id")!, false)));
+        k.On("approve", async a =>
+        {
+            var id = a.Str("id");
+            if (string.IsNullOrWhiteSpace(id)) id = k.Guardian.Pending().LastOrDefault()?.Id;
+            return Shown(id == null ? new Reply("There's nothing waiting for approval.") : await k.Assistant.Decide(id, true));
+        });
+        k.On("decline", async a =>
+        {
+            var id = a.Str("id");
+            if (string.IsNullOrWhiteSpace(id)) id = k.Guardian.Pending().LastOrDefault()?.Id;
+            return Shown(id == null ? new Reply("There's nothing waiting for approval.") : await k.Assistant.Decide(id, false));
+        });
         k.On("panels", a => { k.Panels = (int)(a.Num("n") ?? -1); return Done; }); k.On("warm", _ => { k.Local.Warm(); return Done; }); k.On("continue", async _ => await k.Assistant.Ask("continue", "typed"));
         // The owner clicked a tab or a card in the explainer, or closed it.
         k.On("guide", a => { if (a.Bool("closed") == true) { k.Voice?.Pause(); k.Explainer.Closed(); } else if (k.Explainer.Now != null) { var at = ((int)(a.Num("tab") ?? 0), (int)(a.Num("card") ?? 0)); if (k.Voice != null) _ = k.Voice.Tour(at, "en"); else k.Explainer.Point(at.Item1, at.Item2); } return Done; });

@@ -45,7 +45,7 @@ public static class Tools
     public static string Doing(string tool) => tool switch
     {
         "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
-        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_trash" => "Moving file to Recycle Bin", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
+        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
@@ -85,6 +85,21 @@ public static class Tools
         async Task<string> PressIt(Target t, string app, CancellationToken c)
         {
             run.Presses++; run.On(t.Window); var r = await Act("input.act", new { app, press = t.Name }, $"Press “{(t.Name.Length > 60 ? t.Name[..58] + "…" : t.Name)}” in {app}", x => k.Hands.Press(t, x), c, named: Asked(t.Name, t.Kind)); await Task.Delay(80, c); return Desk.Working() is { } w && !r.StartsWith("Waiting") ? $"{r} The window now shows “{w.Title}”. Call screen_look to see what it shows before the next step." : r;
+        }
+        string ResolveUserPath(string raw)
+        {
+            var p = raw.Trim().Trim('"', '\'').Replace('/', Path.DirectorySeparatorChar);
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (p.StartsWith("~" + Path.DirectorySeparatorChar)) p = Path.Combine(home, p[2..]);
+            else if (p.StartsWith("$HOME" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) p = Path.Combine(home, p[6..]);
+            else if (!Path.IsPathRooted(p)) p = Path.Combine(home, p);
+            return Path.GetFullPath(p);
+        }
+        bool InSafeUserRoot(string full)
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string[] roots = [Path.Combine(home, "Desktop"), Path.Combine(home, "Documents"), Path.Combine(home, "Downloads"), Path.Combine(k.DataDir, "projects")];
+            return roots.Any(r => full.StartsWith(Path.GetFullPath(r).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         }
         var list = new List<Tool>
         {
@@ -361,38 +376,66 @@ public static class Tools
                 var doc = await k.Skills.SelfImproveFromLogsAsync(force: true, c: c);
                 return doc == null ? "No new self-improvement lesson was needed right now." : $"Created/updated self-improvement skill `{doc.Slug}`: {doc.Summary}";
             }),
-            new("file_trash", "Safely move ONE file to the Windows Recycle Bin (never permanent delete). Always asks the owner for confirmation via Guardian. Call ONCE — if it says waiting for approval, stop and tell the owner to say 'yes'/'हाँ' or click Approve. Never repeat file_trash or click Explorer/Delete while approval is pending.", Obj(new { path = S("full path to the file") }, "path"), async (e, c) =>
+            new("file_trash", "Safely move ONE file or folder to the Windows Recycle Bin (never permanent delete). Asks once via Guardian unless the owner allowed 'Create or move files' in Settings → Permissions. Call ONCE — if it says waiting for approval, stop and tell the owner to say 'yes'/'हाँ', press Ctrl+Alt+Y, or click Approve on screen.", Obj(new { path = S("full or relative path like 'Desktop/test.png' or 'Desktop/old_folder'") }, "path"), async (e, c) =>
             {
-                var p = Path.GetFullPath(Need(e, "path"));
-                if (!File.Exists(p)) return $"File not found: {p}";
+                var p = ResolveUserPath(Need(e, "path"));
+                var isFile = File.Exists(p);
+                var isDir = Directory.Exists(p);
+                if (!isFile && !isDir) return $"File or folder not found: {p}";
                 if (k.Guardian.Pending().Any(ap => ap.Capability == "files.write" && ap.Args.Contains(p, StringComparison.OrdinalIgnoreCase)))
-                    return $"NOT DONE YET — approval is ALREADY waiting on screen to move “{Path.GetFileName(p)}” to Recycle Bin. Do NOT call file_trash again, do NOT click Explorer or press Delete, and do NOT say it is deleted. Tell the owner plainly to say 'हाँ'/'yes' or press Ctrl+Alt+Y (or click Approve on screen).";
+                    return $"NOT DONE YET — approval is ALREADY waiting on screen to move “{Path.GetFileName(p)}” to Recycle Bin. Do NOT call file_trash again, do NOT click Explorer or press Delete, and do NOT say it is deleted. Tell the owner plainly to say 'हाँ'/'yes', press Ctrl+Alt+Y, or click Approve on screen.";
                 var res = await Act("files.write", new { op = "trash", path = p }, $"Move “{Path.GetFileName(p)}” to Recycle Bin", _ =>
                 {
-                    Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-                    return Task.FromResult(new Outcome(true, $"Moved “{Path.GetFileName(p)}” to Recycle Bin.", !File.Exists(p), new { path = p }));
+                    if (isFile)
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                    else
+                        Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(p, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
+                    var gone = !File.Exists(p) && !Directory.Exists(p);
+                    return Task.FromResult(new Outcome(gone, gone ? $"Moved “{Path.GetFileName(p)}” to Recycle Bin." : $"Could not move “{Path.GetFileName(p)}” to Recycle Bin.", gone, new { path = p }));
                 }, c);
                 return res.StartsWith("Waiting")
-                    ? $"NOT DONE YET — waiting for the owner's confirmation on screen to move “{Path.GetFileName(p)}” to Recycle Bin. Ask them ONCE to say 'हाँ'/'yes' or press Ctrl+Alt+Y (or click Approve). Do NOT call file_trash again, do NOT use Explorer/Delete/CMD, and do NOT say the file is gone."
+                    ? $"NOT DONE YET — waiting for the owner's confirmation on screen to move “{Path.GetFileName(p)}” to Recycle Bin. Ask them ONCE to say 'हाँ'/'yes', press Ctrl+Alt+Y, or click Approve. Do NOT call file_trash again, do NOT use Explorer/Delete/CMD, and do NOT say the file is gone."
                     : res;
+            }),
+            new("file_mkdir", "Create a new folder cleanly (e.g. 'Desktop/MyFolder' or full path). Inside Desktop/Documents/Downloads/projects it runs directly; outside it goes through Guardian.", Obj(new { path = S("folder path like 'Desktop/Projects/Demo' or full path") }, "path"), async (e, c) =>
+            {
+                var full = ResolveUserPath(Need(e, "path"));
+                if (Directory.Exists(full)) return $"Folder already exists: `{full}`.";
+                if (InSafeUserRoot(full) && !run.Foreign)
+                {
+                    Directory.CreateDirectory(full);
+                    run.Verified++;
+                    return Directory.Exists(full) ? $"Created folder `{full}`." : $"NOT DONE. Could not create `{full}`.";
+                }
+                return await Act("files.write", new { op = "mkdir", path = full }, $"Create folder “{Path.GetFileName(full)}”", _ =>
+                {
+                    Directory.CreateDirectory(full);
+                    return Task.FromResult(new Outcome(Directory.Exists(full), $"Created folder `{full}`.", Directory.Exists(full), new { path = full }));
+                }, c);
+            }),
+            new("file_move", "Move or rename a file or folder cleanly through Guardian.", Obj(new { from = S("current path"), to = S("new path") }, "from", "to"), (e, c) =>
+            {
+                var src = ResolveUserPath(Need(e, "from"));
+                var dst = ResolveUserPath(Need(e, "to"));
+                var isFile = File.Exists(src);
+                var isDir = Directory.Exists(src);
+                if (!isFile && !isDir) return Task.FromResult($"Source not found: {src}");
+                if (File.Exists(dst) || Directory.Exists(dst)) return Task.FromResult($"Destination already exists: {dst}");
+                return Act("files.write", new { op = "move", from = src, to = dst }, $"Move “{Path.GetFileName(src)}” to “{dst}”", _ =>
+                {
+                    var parent = Path.GetDirectoryName(dst);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    if (isFile) File.Move(src, dst);
+                    else Directory.Move(src, dst);
+                    var ok = isFile ? File.Exists(dst) && !File.Exists(src) : Directory.Exists(dst) && !Directory.Exists(src);
+                    return Task.FromResult(new Outcome(ok, ok ? $"Moved to `{dst}`." : "Move failed.", ok, new { from = src, to = dst }));
+                }, c);
             }),
             new("file_write", "Create or write a code, web, text, or data file directly on disk (instant, zero Notepad/Terminal typing!). Accepts paths like 'Desktop/calculator.html', '~/Desktop/app.py', or full paths under Desktop/Documents/Downloads/projects. Safe new non-executable files (.html/.css/.js/.py/.md/.txt/.json/.csv) write directly without popups; overwriting existing files or scripts asks via Guardian.", Obj(new { path = S("relative to user profile like 'Desktop/calculator.html', or full path"), content = S("full file contents") }, "path", "content"), async (e, c) =>
             {
-                var raw = Need(e, "path").Trim().Replace('/', Path.DirectorySeparatorChar);
-                if (raw.StartsWith("~" + Path.DirectorySeparatorChar)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw[2..]);
-                else if (raw.StartsWith("$HOME" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw[6..]);
-                else if (!Path.IsPathRooted(raw)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw);
-                var full = Path.GetFullPath(raw);
+                var full = ResolveUserPath(Need(e, "path"));
                 var ext = Path.GetExtension(full).ToLowerInvariant();
-                var userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                var allowedRoots = new[]
-                {
-                    Path.Combine(userProf, "Desktop"),
-                    Path.Combine(userProf, "Documents"),
-                    Path.Combine(userProf, "Downloads"),
-                    Path.Combine(k.DataDir, "projects"),
-                };
-                bool inSafeRoot = allowedRoots.Any(r => full.StartsWith(Path.GetFullPath(r).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+                bool inSafeRoot = InSafeUserRoot(full);
                 bool safeExt = ext is ".html" or ".htm" or ".css" or ".js" or ".mjs" or ".py" or ".json" or ".md" or ".txt" or ".csv" or ".svg" or ".xml";
                 bool isNew = !File.Exists(full);
                 var content = e.Str("content") ?? "";
@@ -416,10 +459,7 @@ public static class Tools
             }),
             new("file_read", "Read the text contents of a local file (first 6000 chars) to verify code or documents you created.", Obj(new { path = S("path like 'Desktop/calculator.py' or full path") }, "path"), (e, _) =>
             {
-                var raw = Need(e, "path").Trim().Replace('/', Path.DirectorySeparatorChar);
-                if (raw.StartsWith("~" + Path.DirectorySeparatorChar)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw[2..]);
-                else if (!Path.IsPathRooted(raw)) raw = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), raw);
-                var full = Path.GetFullPath(raw);
+                var full = ResolveUserPath(Need(e, "path"));
                 if (!File.Exists(full)) return Task.FromResult($"File not found: {full}");
                 if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(full), @"\.(bin|key|pem|pfx|env|db)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                     return Task.FromResult("I don't read private secret/key/database files directly.");

@@ -301,7 +301,7 @@ public sealed class Conversation : IVoice, IDisposable
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 var l = new LiveSession(k.Secrets, k.Settings, k.Usage, model, _thread, _endpoint); _run = new(); string? ask = null;
-                var tools = Tools.For(k, k.Assistant, "spoken request", "en", _run, (id, s) => ask = id, s => k.Show(s)).Where(t => !LiveExcluded.Contains(t.Name)).ToList();
+                var tools = Tools.For(k, k.Assistant, "spoken request", "en", _run, (id, s) => { ask = id; k.Show(s); }, s => k.Show(s)).Where(t => !LiveExcluded.Contains(t.Name)).ToList();
                 // Known commands take the same fast path as typing. It is offered to the model as one tool so nothing is duplicated.
                 tools.Insert(0, new("jarvis", "Runs one of JARVIS's own abilities from a plain sentence: today's plan, next video, what is blocking, sponsors, payments, capacity, finding recordings, pausing media, opening things, pointing at buttons, undo, quiet mode. Pass the owner's sentence unchanged.", new { type = "object", properties = new { sentence = new { type = "string" } }, required = new[] { "sentence" } }, async (a, c) => Relay(a.Str("sentence") ?? "") ? (await k.Assistant.Ask(a.Str("sentence")!, "voice", false, c)).Text is { Length: > 0 } x ? x : "Done." : Own(a.Str("sentence") ?? "") is { } mine ? (await k.Assistant.Ask(mine, "voice", false, c)).Text is { Length: > 0 } y ? y : "Done." : "Use the other tools for that."));
                 // The written version of what they said can arrive a moment after the request, and a press is judged by it.

@@ -75,6 +75,22 @@ sealed partial class Window_ : Window
 
     async Task Permissions()
     {
+        bool isAdmin;
+        using (var id = System.Security.Principal.WindowsIdentity.GetCurrent())
+            isAdmin = new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        Put(Row("Administrator mode", isAdmin ? "JARVIS is currently running with Windows Administrator rights (JarvisCore inherits them)." : "Standard mode. Click below to restart JARVIS as Administrator via Windows UAC so it can control elevated windows and protected folders.", isAdmin ? Text("Admin", 16, Good) : Do("Restart as Admin", async () =>
+        {
+            var exe = Path.Combine(AppContext.BaseDirectory, "JarvisSpatial.exe");
+            if (!File.Exists(exe)) { Say?.Invoke("JarvisSpatial.exe not found next to Settings."); return; }
+            try
+            {
+                await Call("quit");
+                await Task.Delay(700);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose();
+                Say?.Invoke("Accept the Windows UAC prompt to start JARVIS as Administrator.");
+            }
+            catch (System.ComponentModel.Win32Exception) { Say?.Invoke("UAC prompt was cancelled."); }
+        })));
         Put(Row("How much I may do alone", "Observer suggests and never acts. Balanced does what can be undone and asks for the rest. Autonomous also clicks and types in apps you have allowed.", Pick("Autonomy", [("observer", "Observer"), ("balanced", "Balanced"), ("autonomous", "Autonomous")], V("autonomy", "balanced"), Keep("autonomy"))));
         var caps = await Call("capabilities"); var grants = (await Call("grants")).EnumerateArray().ToList();
         foreach (var (risk, head, about) in new[] { ("reversible", "Can be undone", ""), ("consequential", "Changes something outside", ""), ("irreversible", "Can't be undone", "These always ask, whatever is set above.") })

@@ -51,7 +51,7 @@ public sealed class SkillWorkshopTests : IDisposable
 
         var run = new Run();
         var tools = Tools.For(k, k.Assistant, "test", "en", run, (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
-        foreach (var name in new[] { "skill_list", "skill_read", "skill_create", "skill_learn_web", "skill_delete", "self_improve", "file_write", "file_read" })
+        foreach (var name in new[] { "skill_list", "skill_read", "skill_create", "skill_learn_web", "skill_delete", "self_improve", "file_write", "file_read", "file_mkdir", "file_move", "file_trash" })
             Assert.Contains(name, tools.Keys);
     }
 
