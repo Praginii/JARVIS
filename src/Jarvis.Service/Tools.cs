@@ -12,7 +12,7 @@ public static class Tools
 {
     static object Obj(object props, params string[] required) => new { type = "object", properties = props, required };
     static object S(string d) => new { type = "string", description = d };
-    static readonly HashSet<string> Strangers = ["web_read", "news_search", "youtube_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
+    static readonly HashSet<string> Strangers = ["web_read", "file_read", "news_search", "youtube_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
     static readonly HttpClient YtHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     public static async Task<List<(string Title, string Url)>> SearchYouTubeAsync(string query, int limit = 6, CancellationToken c = default)
@@ -49,7 +49,8 @@ public static class Tools
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
-    public static bool Acts(string tool) => tool is "press" or "click_at" or "drag_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "macro_run" or "window";
+    public const string HowToOperate = "How to work the computer: look first (screen_look), do one step, then check what changed before the next one. Prefer a keyboard shortcut or pressing by name over clicking a point. If something is still loading, look again before acting. If a step fails twice, take another route (menu, shortcut, search box) instead of repeating it. Say a task is done only after the screen shows the result. Never type passwords; sending, paying, deleting and installing wait for the owner's yes.";
+    public static bool Acts(string tool) => tool is "press" or "scroll_at" or "click_at" or "drag_at" or "mouse_action" or "bg_action" or "type_text" or "fast_paste" or "hotkey" or "pc_batch" or "macro_run" or "window";
 
     /// <summary>What another assistant on this PC may use, once the owner turned that on. No input, no pages, no mail.</summary>
     static readonly HashSet<string> ForAgents = ["plan_read", "task_add", "task_set", "memory_search", "memory_save", "chat_search", "chat_read", "calendar_read"];
@@ -255,11 +256,13 @@ public static class Tools
                 Task.FromResult(Json.Write(AppNotes.List(k.Settings)))),
             new("app_note_set", "Save a concise one-line instruction for one specific app (e.g. 'mspaint', 'chrome', 'mail').", Obj(new { app = S("app name or exe"), note = S("short single-line guidance") }, "app", "note"), (e, _) =>
             {
+                if (run.Foreign) return Task.FromResult("NOT DONE. I don't save lasting instructions while acting on outside content. Ask me again in a new request.");
                 AppNotes.Set(k.Settings, Need(e, "app"), Need(e, "note"));
                 return Task.FromResult("Saved per-app note.");
             }),
             new("macro_save", "Save a reusable fast desktop macro (up to 12 pc_batch steps) so it can be re-run in <1s with zero extra planning.", Obj(new { name = S("short macro name"), steps = new { type = "array", items = new { type = "object", properties = new { op = S("open|focus|hotkey|type|paste|scroll|wait|minimize|maximize|left|right|restore"), target = S("app, shortcut, text, or direction"), ms = new { type = "integer" } }, required = new[] { "op" } } } }, "name", "steps"), (e, _) =>
             {
+                if (run.Foreign) return Task.FromResult("NOT DONE. I don't save lasting instructions while acting on outside content. Ask me again in a new request.");
                 var name = Need(e, "name");
                 var steps = e.GetProperty("steps").EnumerateArray().Select(s => new MacroStep(Need(s, "op"), s.Str("target"), s.Num("ms") is { } m ? (int)m : null)).ToArray();
                 k.Macros.Save(name, steps);
@@ -360,6 +363,7 @@ public static class Tools
             }),
             new("skill_create", "Create or update a reusable SKILL.md playbook so JARVIS gets better at recurring tasks.", Obj(new { name = S("short skill title"), summary = S("one-line purpose"), triggers = S("comma-separated keywords"), instructions = S("numbered step-by-step playbook") }, "name", "summary", "triggers", "instructions"), (e, _) =>
             {
+                if (run.Foreign) return Task.FromResult("NOT DONE. I don't save lasting instructions while acting on outside content. Ask me again in a new request.");
                 var tr = Need(e, "triggers").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 var doc = k.Skills.Save(Need(e, "name"), Need(e, "summary"), tr, Need(e, "instructions"), source: "self-created");
                 return Task.FromResult($"Saved skill `{doc.Slug}` to {doc.FilePath}.");
@@ -436,7 +440,7 @@ public static class Tools
                 var full = ResolveUserPath(Need(e, "path"));
                 var ext = Path.GetExtension(full).ToLowerInvariant();
                 bool inSafeRoot = InSafeUserRoot(full);
-                bool safeExt = ext is ".html" or ".htm" or ".css" or ".js" or ".mjs" or ".py" or ".json" or ".md" or ".txt" or ".csv" or ".svg" or ".xml";
+                bool safeExt = ext is ".html" or ".htm" or ".css" or ".mjs" or ".py" or ".json" or ".md" or ".txt" or ".csv" or ".svg" or ".xml";
                 bool isNew = !File.Exists(full);
                 var content = e.Str("content") ?? "";
 
@@ -460,11 +464,13 @@ public static class Tools
             new("file_read", "Read the text contents of a local file (first 6000 chars) to verify code or documents you created.", Obj(new { path = S("path like 'Desktop/calculator.py' or full path") }, "path"), (e, _) =>
             {
                 var full = ResolveUserPath(Need(e, "path"));
+                if (!InSafeUserRoot(full) && !Files.Roots(k).Any(r => full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(r)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                    return Task.FromResult("I only read files from the owner's own folders.");
                 if (!File.Exists(full)) return Task.FromResult($"File not found: {full}");
                 if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(full), @"\.(bin|key|pem|pfx|env|db)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                     return Task.FromResult("I don't read private secret/key/database files directly.");
                 var txt = File.ReadAllText(full, System.Text.Encoding.UTF8);
-                return Task.FromResult(txt.Length > 6000 ? txt[..6000] + "\n... (truncated)" : txt);
+                return Task.FromResult(Wrap("a file", txt.Length > 6000 ? txt[..6000] + "\n... (truncated)" : txt));
             }),
             new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5', 'k', 'j', 'l', 'f', 'up', 'down'. NEVER call win+r, win+x, or ctrl+alt shortcuts (blocked by OS safety).", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
             {
@@ -474,7 +480,7 @@ public static class Tools
                     return Task.FromResult($"Use window(op='close', app='{(app.Length > 0 ? app : e.Str("app") ?? "")}') instead of hotkey('alt+f4').");
                 if (combo.Contains("win+") || combo.Contains("ctrl+alt"))
                     return Task.FromResult($"NOT DONE. System shortcut '{combo}' is blocked for safety. Use app_open, file_find, file_write, or window tools instead.");
-                bool harmlessMediaNav = combo is "k" or "j" or "l" or "f" or "m" or "space" or "tab" or "esc" or "up" or "down" or "left" or "right" or "pageup" or "pagedown" or "home" or "end" or "0" or "1" or "2" or "3" or "4" or "5" or "6" or "7" or "8" or "9";
+                bool harmlessMediaNav = combo is "k" or "j" or "l" or "f" or "m" or "tab" or "esc" or "up" or "down" or "left" or "right" or "pageup" or "pagedown" or "home" or "end" or "0" or "1" or "2" or "3" or "4" or "5" or "6" or "7" or "8" or "9";
                 var safeKey = !run.Foreign && (harmlessMediaNav || Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent)) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {(app.Length > 0 ? app : "active window")}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
@@ -519,6 +525,12 @@ public static class Tools
                 }
                 else run.BlindMisses = 0;
                 return res + " Check the updated screen frame before your next action.";
+            }),
+            new("scroll_at", "Turn the mouse wheel over one point (0..1000 primary-screen coordinates), for a list, menu or side panel that scrolls on its own. notches: positive scrolls down, negative up (1 to 15). Use scroll for the main page.", Obj(new { x = new { type = "integer" }, y = new { type = "integer" }, notches = new { type = "integer" } }, "x", "y", "notches"), (e, c) =>
+            {
+                if (e.Num("x") is not { } x || e.Num("y") is not { } y || e.Num("notches") is not { } n) return Task.FromResult("NOT DONE. x, y and notches are all required.");
+                var app = Desk.Working() is { } w ? Desk.Name(w) : "";
+                return Act("view.scroll", new { app }, $"Scroll at ({(int)x},{(int)y})", t => k.Hands.WheelAt((int)x, (int)y, (int)n, t), c);
             }),
             new("drag_at", "Smoothly drag the real mouse cursor from (x1, y1) to (x2, y2) in 0..1000 primary-screen coordinates. Use this to draw rectangles/lines/shapes in Paint, move sliders, or drag items. Call ONLY ONE drag_at per step, and always provide all four integers x1, y1, x2, y2.", Obj(new { x1 = new { type = "integer", description = "start x 0..1000" }, y1 = new { type = "integer", description = "start y 0..1000" }, x2 = new { type = "integer", description = "end x 0..1000" }, y2 = new { type = "integer", description = "end y 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "middle" } } }, "x1", "y1", "x2", "y2"), async (e, c) =>
             {

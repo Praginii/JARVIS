@@ -113,6 +113,8 @@ public sealed partial class SelfLearner(Kernel k)
         var clean = AppNotes.PlainNote(value);
         if (clean.Length < 2) return;
         var entity = k.Memory.Find(entityName) ?? k.Memory.Entity("person", entityName);
+        // What was read on the web is never recorded as the owner's own word.
+        if (source == "web_self_learn") { k.Memory.Learn(entity.Id, key, clean, Certainty.Observed, 0.5, Origin.External, source); return; }
         var existing = k.Memory.About(entity.Id).FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase));
         if (existing != null && string.Equals(existing.Value, clean, StringComparison.OrdinalIgnoreCase)) return;
         if (existing != null)

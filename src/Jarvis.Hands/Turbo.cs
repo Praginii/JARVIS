@@ -332,6 +332,38 @@ public sealed partial class HandsService
     /// Useful for drawing shapes/lines in Paint, dragging sliders, resizing panels, or moving files.
     /// Always releases the button inside <c>finally</c> and yields immediately on real human input.
     /// </summary>
+    /// <summary>Turns the wheel over one spot, for a part of a window that scrolls on its own. Positive notches go down.</summary>
+    public async Task<Outcome> WheelAt(int normX, int normY, int notches, CancellationToken c = default)
+    {
+        if (normX is < 0 or > 1000 || normY is < 0 or > 1000) throw new ArgumentException("Coordinates must be between 0 and 1000.");
+        notches = Math.Clamp(notches, -15, 15);
+        if (notches == 0) return new(false, "Nothing to scroll.");
+        await One.WaitAsync(c);
+        try
+        {
+            var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
+            var hit = Win.GetAncestor(Win.WindowFromPoint(new Point { X = sx, Y = sy }), 2);
+            if (hit == 0) return new(false, "Nothing is at that point on screen.");
+            Guard(hit);
+            if (!await Released(c)) return new(false, StillHeld);
+            Win.GetCursorPos(out var home);
+            if (!await Glide(sx, sy, 200, c)) return new(false, "You took over, so I stopped.");
+            var before = Snapshot(hit); var title = Win.Title(hit); var mark = Takeover.Mark();
+            var wheel = Win.AbsMouse(sx, sy, 0x0800); wheel.Data = unchecked((uint)(notches > 0 ? -120 : 120));
+            for (var i = 0; i < Math.Abs(notches); i++)
+            {
+                if (Takeover.HumanActedSince(mark)) return new(false, "You took over, so I stopped scrolling.");
+                if (!Win.SendMouse(new Win.INPUT { Type = 0, M = wheel })) return new(false, "Windows blocked the mouse.");
+                await Task.Delay(30, c);
+            }
+            var seen = await Reacted(hit, title, before, 6, c);
+            Win.SetCursorPos(home.X, home.Y);
+            _sight = null;
+            return new(true, seen ? "Scrolled." : "I turned the wheel there, but I can't see that anything moved.", seen, new { x = sx, y = sy, notches });
+        }
+        finally { One.Release(); }
+    }
+
     public async Task<Outcome> DragAt(int x1, int y1, int x2, int y2, string button = "left", CancellationToken c = default)
     {
         if (x1 is < 0 or > 1000 || y1 is < 0 or > 1000 || x2 is < 0 or > 1000 || y2 is < 0 or > 1000)

@@ -4,6 +4,16 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
+- New `scroll_at`: the mouse wheel over any point, for lists and side panels.
+- Longer computer tasks: up to 20 steps (30 when thinking deeply).
+- A look, act, check method for working the computer, in typed and voice modes.
+
+- Web research is no longer saved as the owner's own facts.
+- `file_read` reads only the owner's folders and treats the text as outside content.
+- Background agents can no longer run macros or save lasting instructions.
+- A new `.js` file and the Space key now need the usual permission.
+- Agent teams no longer fail when the request that started them ends; stale "running" jobs are cleared.
+
 - "Subah 6 baje", "raat 10 baje" and "कल सुबह 6 बजे" now mean the right half of the day.
 - Words such as "markers", "novels" or "junk" are no longer read as month names.
 - "Remind me tomorrow at 7" is set for tomorrow, not today.

@@ -35,9 +35,9 @@ public sealed class AgentHub : IDisposable
         "look_up", "news_search", "youtube_search", "github_search", "web_read",
         "plan_read", "task_add", "task_set",
         "memory_search", "memory_save",
-        "skill_list", "skill_read", "skill_create", "skill_learn_web", "self_improve",
+        "skill_list", "skill_read", "skill_learn_web", "self_improve",
         "file_find", "file_read", "file_write", "system_info", "windows_list",
-        "macro_list", "macro_save", "macro_run", "automation_list", "app_note_list", "app_note_set",
+        "macro_list", "automation_list", "app_note_list",
         "ai_cli_status",
     };
 
@@ -76,6 +76,8 @@ public sealed class AgentHub : IDisposable
                 finished_at TEXT
             )
             """);
+        // Nothing is running yet, so a job still marked as running was cut off when JARVIS closed.
+        k.Db.Exec("UPDATE agent_jobs SET status='cancelled', result='Stopped when JARVIS closed.' WHERE status IN ('queued','running')");
     }
 
     public AgentJob Spawn(string goal, string role = "worker", int maxSteps = DefaultMaxSteps, string? parentId = null, bool notify = true)
@@ -129,8 +131,9 @@ public sealed class AgentHub : IDisposable
             sb.AppendLine();
             try
             {
-                while (children.Any(ch => _running.ContainsKey(ch.Id)) && !c.IsCancellationRequested)
-                    await Task.Delay(350, c);
+                // The team outlives the request that started it, so that request's token is not used here.
+                while (children.Any(ch => _running.ContainsKey(ch.Id)))
+                    await Task.Delay(350);
 
                 int totalSteps = 0, failed = 0;
                 foreach (var ch in children)

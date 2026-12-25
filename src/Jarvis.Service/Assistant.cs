@@ -413,6 +413,7 @@ public sealed partial class Assistant(Kernel k)
         if (ownerFacts.Length > 0) s.Append(" Remembered owner facts: ").Append(ownerFacts).Append('.');
         var skillHints = k.Skills.RelevantBlock(text, 2);
         if (skillHints.Length > 0) s.Append(skillHints.Replace('\n', ' '));
+        s.Append(' ').Append(Tools.HowToOperate);
         if (CloudMind.Away(k.Settings)) return s.Append("]\n").ToString();
         lock (_did) { var d = _did.Where(x => now - x.At < TimeSpan.FromMinutes(30)).TakeLast(5).ToList(); if (d.Count > 0) s.Append(" Just done: " + string.Join("; ", d.Select(x => x.What)) + "."); }
         // Only what the owner said or confirmed. Anything learned from outside has to be looked up, where it is marked as such.
@@ -446,7 +447,7 @@ public sealed partial class Assistant(Kernel k)
         Task<Thought> Think(bool must = false) => k.Cortex.Think(Persona(lang, deep), talk, must ? [.. tools, None] : tools, deep, run.Private, n =>
         {
             var d = Tools.Doing(n); if (!opened) { opened = true; k.Core("open", d); } else k.Core("step", d); if (did.Count == 0 || did[^1] != d) did.Add(d); if (did.Count > 1) k.Steps(head, did, did.Count - 1);
-        }, c, maxSteps: deep ? 20 : 12, taints: Tools.Outside, must: must);
+        }, c, maxSteps: deep ? 30 : 20, taints: Tools.Outside, must: must);
         var thought = await Think();
         // "I'll remind you at 6:34" with no reminder behind it is worse than no answer. Nothing was done, so asking once more can't do anything twice.
         if (ask == null && run.Verified + run.Failed == 0 && Claims(thought.Text) && !Regex.IsMatch(text, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase))

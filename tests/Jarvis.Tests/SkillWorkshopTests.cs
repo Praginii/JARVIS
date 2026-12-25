@@ -64,7 +64,7 @@ public sealed class SkillWorkshopTests : IDisposable
         var res = await tools["file_write"].Run(Json.Element(new { path, content = "<h1>Calculator</h1>" }), default);
         Assert.Contains("Created", res);
         var content = await tools["file_read"].Run(Json.Element(new { path }), default);
-        Assert.Equal("<h1>Calculator</h1>", content);
+        Assert.Contains("<h1>Calculator</h1>", content);
     }
 
     [Fact]

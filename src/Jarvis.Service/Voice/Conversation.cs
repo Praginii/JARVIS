@@ -393,6 +393,10 @@ public sealed class Conversation : IVoice, IDisposable
             It is {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}. Next on their plan: {(next.Any() ? string.Join("; ", next) : "nothing recorded")}.
             You can see the live screen and inside every open app: screen_look lists buttons, videos, links, chats, messages, file names and toolbar icons with numbers; press clicks one by its exact number (0 px error); type_text fills a search box or address bar; hotkey sends shortcuts; scroll moves the page.
             IMPORTANT — Act FIRST, speak AFTER: NEVER say "I am opening it", "done", or "मैंने कर दिया है" BEFORE calling the tool. Call the tool silently first, wait for its result, then report what actually happened in a few words.
+            How to work the computer: look first (screen_look), do one step, then check what changed before the next one.
+            Prefer a keyboard shortcut or pressing by name over clicking a point. If something is still loading, look again before acting.
+            If a step fails twice, take another route (menu, shortcut, search box) instead of repeating it.
+            Say a task is done only after the screen shows the result. Never type passwords; sending, paying, deleting and installing wait for the owner's yes.
             Cursor targeting rules:
             1) For ANY named button, link, tab, menu, or toolbar icon (Chrome, File Explorer, Paint ribbon, etc.): ALWAYS call screen_look then press(number).
             2) For unlabelled spots (canvas, slider, exact pixel location): FIRST call vision_grid (or vision_zoom(x1,y1,x2,y2) for tiny icons, Paint color swatches, or close-up precision), read the exact yellow full-screen 0..1000 edge numbers, THEN call click_at(x, y) or drag_at(x1,y1,x2,y2). Blind click_at/drag_at without a fresh grid/zoom frame is blocked in code.
