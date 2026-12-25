@@ -145,7 +145,7 @@ public static class Ocr
         int oy = Math.Clamp(cy - th_ / 2, 2, Math.Max(2, h - th_ - 4));
         for (int yy = oy - 2; yy < oy + th_ + 2; yy++)
             for (int xx = ox - 3; xx < ox + tw_ + 3; xx++)
-                SetPx(xx, yy, 24, 18, 12);
+                SetPx(xx, yy, 12, 16, 20);
         for (int k = 0; k < text.Length; k++)
         {
             var ch = text[k];
@@ -153,7 +153,7 @@ public static class Ocr
             {
                 for (int sy = 0; sy < scale; sy++)
                     for (int sx = 0; sx < scale; sx++)
-                        SetPx(ox + (k * 4 + 1) * scale + sx, oy + 4 * scale + sy, 255, 245, 110);
+                        SetPx(ox + (k * 4 + 1) * scale + sx, oy + 4 * scale + sy, 40, 235, 255);
                 continue;
             }
             if (ch is < '0' or > '9') continue;
@@ -163,7 +163,7 @@ public static class Ocr
                     if (g[row * 3 + col] == '1')
                         for (int sy = 0; sy < scale; sy++)
                             for (int sx = 0; sx < scale; sx++)
-                                SetPx(ox + (k * 4 + col) * scale + sx, oy + row * scale + sy, 255, 245, 110);
+                                SetPx(ox + (k * 4 + col) * scale + sx, oy + row * scale + sy, 40, 235, 255);
         }
     }
 
@@ -187,11 +187,40 @@ public static class Ocr
     }
 
     /// <summary>
-    /// Captures the primary screen with a crisp labeled normalized (0..1000) coordinate grid drawn in memory.
+    /// <summary>Draws a bright red crosshair with a white center dot at normalized (0..1000) coordinates.</summary>
+    static void DrawCrosshair(byte[] data, int w, int h, int normX, int normY)
+    {
+        if (normX is < 0 or > 1000 || normY is < 0 or > 1000) return;
+        int cx = (int)Math.Round(normX / 1000.0 * Math.Max(1, w - 1));
+        int cy = (int)Math.Round(normY / 1000.0 * Math.Max(1, h - 1));
+        void Set(int x, int y, byte b, byte g, byte r)
+        {
+            if ((uint)x >= (uint)w || (uint)y >= (uint)h) return;
+            int i = (y * w + x) * 4;
+            data[i] = b; data[i + 1] = g; data[i + 2] = r; data[i + 3] = 255;
+        }
+        // High-contrast red arms with thin dark outline
+        for (int d = -26; d <= 26; d++)
+        {
+            if (Math.Abs(d) < 4) continue;
+            for (int t = -2; t <= 2; t++) { var red = Math.Abs(t) <= 1; Set(cx + d, cy + t, red ? (byte)30 : (byte)255, red ? (byte)30 : (byte)255, red ? (byte)255 : (byte)255); Set(cx + t, cy + d, red ? (byte)30 : (byte)255, red ? (byte)30 : (byte)255, red ? (byte)255 : (byte)255); }
+        }
+        // Bright white/red center ring
+        for (int dy = -6; dy <= 6; dy++)
+            for (int dx = -6; dx <= 6; dx++)
+            {
+                int r2 = dx * dx + dy * dy;
+                if (r2 is >= 16 and <= 26) Set(cx + dx, cy + dy, 30, 30, 255);
+                else if (r2 <= 4) Set(cx + dx, cy + dy, 255, 255, 255);
+            }
+    }
+
+    /// <summary>
+    /// Captures the primary screen with a crisp TRUE-YELLOW labeled normalized (0..1000) coordinate grid drawn in memory.
     /// Supports gridStep = 25 (ultra-fine 40x40), 50 (default fine 20x20), or 100 (coarse 10x10).
-    /// Major lines sit at 100..900 with labels on all four edges; 50-unit lines are also labeled when gridStep &lt;= 50.
+    /// Optional markX/markY draws a bright red crosshair showing exact cursor landing position.
     /// </summary>
-    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default, int gridStep = 50)
+    public static async Task<byte[]?> CaptureGridJpeg(int maxWidth = 1280, double quality = 0.78, CancellationToken c = default, int gridStep = 50, int markX = -1, int markY = -1)
     {
         int w = GetSystemMetrics(0), h = GetSystemMetrics(1);
         if (w < 64 || h < 64) return null;
@@ -200,11 +229,11 @@ public static class Ocr
         var px = await Task.Run(() =>
         {
             var data = Grab(0, 0, w, h);
-            void Blend(int idx, int level) // 0=major(100), 1=mid(50), 2=micro(25)
+            void Blend(int idx, int level) // BGRA order! 0=major(100) bright yellow, 1=mid(50) warm gold, 2=micro(25) subtle yellow
             {
-                if (level == 0) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
-                else if (level == 1) { data[idx] = (byte)((data[idx] * 2 + 245) / 3); data[idx + 1] = (byte)((data[idx + 1] * 2 + 210) / 3); data[idx + 2] = (byte)((data[idx + 2] * 2 + 60) / 3); }
-                else { data[idx] = (byte)((data[idx] * 3 + 220) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 205) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3 + 120) / 4); }
+                if (level == 0) { data[idx] = (byte)(data[idx] / 3); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 235) / 2); data[idx + 2] = (byte)Math.Min(255, (data[idx + 2] + 255) / 2); }
+                else if (level == 1) { data[idx] = (byte)((data[idx] * 2 + 20) / 3); data[idx + 1] = (byte)((data[idx + 1] * 2 + 215) / 3); data[idx + 2] = (byte)((data[idx + 2] * 2 + 250) / 3); }
+                else { data[idx] = (byte)((data[idx] * 3 + 40) / 4); data[idx + 1] = (byte)((data[idx + 1] * 3 + 200) / 4); data[idx + 2] = (byte)((data[idx + 2] * 3 + 235) / 4); }
             }
             for (int g = 1; g < divisions; g++)
             {
@@ -212,27 +241,27 @@ public static class Ocr
                 int level = (val % 100) == 0 ? 0 : (val % 50) == 0 ? 1 : 2;
                 int gx = (int)Math.Round(w * val / 1000.0);
                 int gy = (int)Math.Round(h * val / 1000.0);
-                int pxStep = level == 0 ? 2 : level == 1 ? 3 : 5;
+                int pxStep = level == 0 ? 1 : level == 1 ? 2 : 4;
                 if (gx > 0 && gx < w) for (int y = 0; y < h; y += pxStep) Blend((y * w + gx) * 4, level);
                 if (gy > 0 && gy < h) for (int x = 0; x < w; x += pxStep) Blend((gy * w + x) * 4, level);
                 if (level == 0)
                 {
                     var lbl = val.ToString();
-                    DrawGridLabel(data, w, h, gx, 14, lbl);
-                    DrawGridLabel(data, w, h, gx, h - 14, lbl);
-                    DrawGridLabel(data, w, h, 24, gy, lbl);
-                    DrawGridLabel(data, w, h, w - 24, gy, lbl);
-                    if (cell >= 50) DrawGridLabel(data, w, h, gx, gy, $"{lbl},{lbl}", 1);
+                    DrawGridLabel(data, w, h, gx, 14, lbl, 2);
+                    DrawGridLabel(data, w, h, gx, h - 14, lbl, 2);
+                    DrawGridLabel(data, w, h, 26, gy, lbl, 2);
+                    DrawGridLabel(data, w, h, w - 26, gy, lbl, 2);
                 }
-                else if (level == 1)
+                else if (level == 1 && w >= 1200)
                 {
                     var lbl = val.ToString();
-                    DrawGridLabel(data, w, h, gx, 30, lbl, 1);
-                    DrawGridLabel(data, w, h, gx, h - 30, lbl, 1);
-                    DrawGridLabel(data, w, h, 46, gy, lbl, 1);
-                    DrawGridLabel(data, w, h, w - 46, gy, lbl, 1);
+                    DrawGridLabel(data, w, h, gx, 36, lbl, 2);
+                    DrawGridLabel(data, w, h, gx, h - 36, lbl, 2);
+                    DrawGridLabel(data, w, h, 56, gy, lbl, 2);
+                    DrawGridLabel(data, w, h, w - 56, gy, lbl, 2);
                 }
             }
+            if (markX >= 0 && markY >= 0) DrawCrosshair(data, w, h, markX, markY);
             return data;
         }, c);
         return await EncodeJpeg(px, w, h, maxWidth, quality, c);
@@ -271,7 +300,7 @@ public static class Ocr
                         data[di] = raw[si]; data[di + 1] = raw[si + 1]; data[di + 2] = raw[si + 2]; data[di + 3] = 255;
                     }
                 }
-            void Blend(int idx) { data[idx] = (byte)Math.Min(255, (data[idx] + 255) / 2); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 215) / 2); data[idx + 2] = (byte)(data[idx + 2] / 3); }
+            void Blend(int idx) { data[idx] = (byte)(data[idx] / 3); data[idx + 1] = (byte)Math.Min(255, (data[idx + 1] + 235) / 2); data[idx + 2] = (byte)Math.Min(255, (data[idx + 2] + 255) / 2); }
             // Draw 5x5 evenly spaced guide lines labeled with the TRUE full-screen 0..1000 coordinates.
             for (int g = 1; g <= 4; g++)
             {

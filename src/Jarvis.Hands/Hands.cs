@@ -348,7 +348,7 @@ public sealed partial class HandsService(IPointer? pointer = null)
 
     // ---------------------------------------------------------------- programs and pages
 
-    static readonly Dictionary<string, string> Nick = new() { ["vs code"] = "visual studio code", ["vscode"] = "visual studio code", ["code"] = "visual studio code", ["chrome"] = "google chrome", ["edge"] = "microsoft edge", ["obs"] = "obs studio", ["calc"] = "calculator", ["explorer"] = "file explorer", ["files"] = "file explorer", ["terminal"] = "terminal", ["premiere"] = "adobe premiere pro", ["photoshop"] = "adobe photoshop", ["क्रोम"] = "google chrome", ["फाइलें"] = "file explorer" };
+    static readonly Dictionary<string, string> Nick = new() { ["vs code"] = "visual studio code", ["vscode"] = "visual studio code", ["code"] = "visual studio code", ["chrome"] = "google chrome", ["edge"] = "microsoft edge", ["obs"] = "obs studio", ["calc"] = "calculator", ["explorer"] = "file explorer", ["files"] = "file explorer", ["terminal"] = "terminal", ["powershell"] = "windows powershell", ["mspaint"] = "paint", ["ms paint"] = "paint", ["paintbrush"] = "paint", ["paint brush"] = "paint", ["पेंट"] = "paint", ["पेंट ब्रश"] = "paint", ["premiere"] = "adobe premiere pro", ["photoshop"] = "adobe photoshop", ["क्रोम"] = "google chrome", ["फाइलें"] = "file explorer" };
     static List<(string Name, string Id)>? _apps; static DateTime _read;
 
     public static List<(string Name, string Id)> Apps()

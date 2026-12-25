@@ -710,10 +710,17 @@ public static class Tools
                 var safeKey = !run.Foreign && (harmlessMediaNav || Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent)) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {(app.Length > 0 ? app : "active window")}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
-            new("move_cursor", "Smoothly move the mouse cursor (NO click, NO drag) to normalized 0..1000 primary-screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). Use this whenever the user asks to move, hover, point, or sweep the cursor around the screen. Never use drag_at just to move the cursor.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" } }, "x", "y"), async (e, c) =>
+            new("move_cursor", "Smoothly move the mouse cursor (NO click, NO drag) to normalized 0..1000 primary-screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). After moving, JARVIS pushes a fresh labeled grid frame with a bright RED crosshair showing exactly where the cursor landed. Never use drag_at just to move the cursor.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" } }, "x", "y"), async (e, c) =>
             {
                 int x = (int)(e.Num("x") ?? -1), y = (int)(e.Num("y") ?? -1);
-                return await Act("input.move", new { x, y }, $"Move cursor to ({x},{y})", t => k.Hands.MoveCursor(x, y, t), c);
+                var res = await Act("input.move", new { x, y }, $"Move cursor to ({x},{y})", t => k.Hands.MoveCursor(x, y, t), c);
+                var step = (int)k.Settings.Number("vision.grid_step", 50);
+                if (await Ocr.CaptureGridJpeg(1280, 0.78, c, step, x, y) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
+                {
+                    await convAfter.PushFrame(afterJpg, 3000);
+                    run.MarkVision(Desk.Working()?.Handle ?? 0);
+                }
+                return res + " Check the red crosshair on the updated yellow grid frame to verify exact landing position.";
             }),
             new("click_at", "Move the real mouse cursor and click ONE point at normalized 0..1000 coordinates (0,0 = top-left, 1000,1000 = bottom-right). NEVER emit multiple click_at calls in parallel — click once, inspect the fresh post-click screenshot that JARVIS automatically sends back, then decide the next step. Prefer screen_look + press for labelled controls (0 px error).", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" }, button = new { type = "string", @enum = new[] { "left", "right", "double", "middle" } } }, "x", "y"), async (e, c) =>
             {
@@ -739,10 +746,10 @@ public static class Tools
                 run.Presses++;
                 var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent);
                 var res = await Act("input.act", new { x, y, button = btn }, $"Click ({x},{y}) on screen", t => k.Hands.ClickAt(x, y, kind, cnt, t), c, named: okWord);
-                // Auto-verify: push a fresh labeled frame after every click so Gemini immediately sees the real result.
-                if (await Ocr.CaptureGridJpeg(1280, 0.75, c) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
+                // Auto-verify: push a fresh yellow labeled frame WITH a bright red crosshair showing exact landing spot.
+                if (await Ocr.CaptureGridJpeg(1280, 0.78, c, (int)k.Settings.Number("vision.grid_step", 50), x, y) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
                 {
-                    await convAfter.PushFrame(afterJpg, 2500);
+                    await convAfter.PushFrame(afterJpg, 3000);
                     run.MarkVision(Desk.Working()?.Handle ?? activeHandle);
                 }
                 if (res.Contains("can't see that anything changed", StringComparison.OrdinalIgnoreCase))
@@ -750,7 +757,7 @@ public static class Tools
                     if (++run.BlindMisses >= 2) { run.ResetVision(); res += " (Two clicks showed no change — inspect with screen_look or vision_zoom before clicking again.)"; }
                 }
                 else run.BlindMisses = 0;
-                return res + " Check the updated screen frame before your next action.";
+                return res + " Check the red crosshair on the updated yellow grid frame before your next action.";
             }),
             new("scroll_at", "Turn the mouse wheel over one point (0..1000 primary-screen coordinates), for a list, menu or side panel that scrolls on its own. notches: positive scrolls down, negative up (1 to 15). Use scroll for the main page.", Obj(new { x = new { type = "integer" }, y = new { type = "integer" }, notches = new { type = "integer" } }, "x", "y", "notches"), (e, c) =>
             {
@@ -782,7 +789,7 @@ public static class Tools
                 run.Presses++;
                 var okWord = !run.Foreign && run.Presses < 15 && Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent);
                 var res = await Act("input.act", new { x1, y1, x2, y2, button = btn }, $"Drag ({x1},{y1}) to ({x2},{y2})", t => k.Hands.DragAt(x1, y1, x2, y2, btn, t), c, named: okWord);
-                if (await Ocr.CaptureGridJpeg(1280, 0.75, c) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
+                if (await Ocr.CaptureGridJpeg(1280, 0.78, c, (int)k.Settings.Number("vision.grid_step", 50), x2, y2) is { } afterJpg && k.Voice is Jarvis.Voice.Conversation convAfter)
                 {
                     await convAfter.PushFrame(afterJpg, 2500);
                     run.MarkVision(Desk.Working()?.Handle ?? activeHandle);
