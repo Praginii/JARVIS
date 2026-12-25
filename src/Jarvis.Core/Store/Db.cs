@@ -93,6 +93,7 @@ public sealed class Row(SqliteDataReader r)
     public DateTimeOffset Time(string n) => DateTimeOffset.FromUnixTimeMilliseconds(Int(n)).ToLocalTime();
     public DateTimeOffset? TimeN(string n) { var i = r.GetOrdinal(n); return r.IsDBNull(i) ? null : DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(i)).ToLocalTime(); }
     public T Enum<T>(string n) where T : struct, Enum => System.Enum.Parse<T>(Str(n), true);
+    public T EnumOr<T>(string n, T fallback) where T : struct, Enum => System.Enum.TryParse<T>(Str(n), true, out var v) ? v : fallback;
 }
 
 static class Schema

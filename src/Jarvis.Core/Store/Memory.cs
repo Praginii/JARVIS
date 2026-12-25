@@ -20,7 +20,7 @@ public sealed partial class Memory(Db db, EventLog events, IClock clock)
     [GeneratedRegex(@"[^\p{L}\p{M}\p{N}]+")] private static partial Regex Sep();
     public static string Norm(string s) => Sep().Replace(s.Trim().ToLowerInvariant(), " ").Trim();
     static Entity MapE(Row r) => new(r.Str("id"), r.Str("kind"), r.Str("name"));
-    static Fact MapF(Row r) => new(r.Str("id"), r.Str("entity"), r.Str("key"), r.Str("value"), r.Enum<Certainty>("certainty"), r.Num("confidence"), r.Enum<Origin>("origin"), r.Str("source"),
+    static Fact MapF(Row r) => new(r.Str("id"), r.Str("entity"), r.Str("key"), r.Str("value"), r.EnumOr("certainty", Certainty.Observed), r.Num("confidence"), r.EnumOr("origin", Origin.External), r.Str("source"),
         r.Time("created"), r.Time("updated"), r.TimeN("expires"), r.StrN("replaced_by"), r.StrN("replaced_why"));
 
     public Entity Entity(string kind, string name)

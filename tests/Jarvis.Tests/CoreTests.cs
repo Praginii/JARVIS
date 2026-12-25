@@ -393,4 +393,14 @@ public class OwnerFactTests
         Assert.NotNull(conflict);
         Assert.Equal("20 December", r.Memory.Current(v.Id, "deadline")!.Value);
     }
+
+    [Fact] public void Unknown_db_enum_values_do_not_crash_or_escalate_origin()
+    {
+        using var r = new Rig(); var v = r.Memory.Entity("person", "Test");
+        r.Memory.Learn(v.Id, "note", "hello", Certainty.Confirmed, 1, Origin.Owner, "owner");
+        r.Db.Exec("UPDATE facts SET certainty='fact', origin='unknown_origin' WHERE entity=$id", new { id = v.Id });
+        var cur = r.Memory.Current(v.Id, "note")!;
+        Assert.Equal(Certainty.Observed, cur.Certainty);
+        Assert.Equal(Origin.External, cur.Origin);
+    }
 }
