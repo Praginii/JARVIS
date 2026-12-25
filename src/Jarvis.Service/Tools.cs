@@ -698,7 +698,7 @@ public static class Tools
                     return new Outcome(code == 0, combined, true, new { shell, elevated = wantAdmin || isAdmin, exitCode = code });
                 }, c);
             }),
-            new("hotkey", "Press a keyboard shortcut or special key into an app, faster than clicking menus. Examples: 'ctrl+s', 'ctrl+l', 'ctrl+f', 'ctrl+shift+p', 'ctrl+z', 'ctrl+a', 'ctrl+c', 'ctrl+v', 'enter', 'esc', 'tab', 'f5', 'k', 'j', 'l', 'f', 'up', 'down'. NEVER call win+r, win+x, or ctrl+alt shortcuts (blocked by OS safety).", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s' or 'enter'") }, "keys"), (e, c) =>
+            new("hotkey", "Press a keyboard shortcut or special key into an app — ALWAYS prefer this over mouse clicks! Safe shortcuts include: Nav/Tab (ctrl+l, alt+d, alt+left, alt+right, alt+up, alt+tab, ctrl+t, ctrl+shift+t, ctrl+tab, ctrl+shift+tab, f2, f3, f5, f6, f11, tab, shift+tab, esc, arrows, home, end, pageup, pagedown), Edit/Find/Save (ctrl+f, ctrl+g, ctrl+h, ctrl+s, ctrl+z, ctrl+y, ctrl+a, ctrl+c, ctrl+b, ctrl+i, ctrl+u, ctrl+n, ctrl+o, ctrl+p, ctrl+shift+p, ctrl+shift+n, ctrl+plus, ctrl+minus, ctrl+0), YouTube (k, j, l, f, 0..9; NEVER m for volume). NEVER call win+r, win+x, alt+f4, or ctrl+alt shortcuts.", Obj(new { app = S("target app name; leave out for active window"), keys = S("shortcut combo, e.g. 'ctrl+s', 'ctrl+g', 'alt+d', 'f2', or 'enter'") }, "keys"), (e, c) =>
             {
                 var f = Where(e); if (f == null && e.Str("app") is { Length: > 0 }) return Task.FromResult(Absent(e)); if (Down(f) is { } no) return Task.FromResult(no);
                 var combo = HandsService.Shortcut(Need(e, "keys")); var app = f == null ? "" : (Desk.Name(f) is { Length: > 0 } nm ? nm : (f.Title.Length > 36 ? f.Title[..36] : f.Title));
@@ -706,8 +706,13 @@ public static class Tools
                     return Task.FromResult($"Use window(op='close', app='{(app.Length > 0 ? app : e.Str("app") ?? "")}') instead of hotkey('alt+f4').");
                 if (combo.Contains("win+") || combo.Contains("ctrl+alt"))
                     return Task.FromResult($"NOT DONE. System shortcut '{combo}' is blocked for safety. Use app_open, file_find, file_write, or window tools instead.");
-                bool harmlessMediaNav = combo is "k" or "j" or "l" or "f" or "m" or "tab" or "esc" or "up" or "down" or "left" or "right" or "pageup" or "pagedown" or "home" or "end" or "0" or "1" or "2" or "3" or "4" or "5" or "6" or "7" or "8" or "9";
-                var safeKey = !run.Foreign && (harmlessMediaNav || Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent)) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
+                bool harmlessShortcut = combo is "k" or "j" or "l" or "f" or "m" or "tab" or "shift+tab" or "esc" or "up" or "down" or "left" or "right" or "pageup" or "pagedown" or "home" or "end"
+                    or "0" or "1" or "2" or "3" or "4" or "5" or "6" or "7" or "8" or "9"
+                    or "f2" or "f3" or "f5" or "f6" or "f11"
+                    or "ctrl+f" or "ctrl+g" or "ctrl+h" or "ctrl+l" or "ctrl+t" or "ctrl+n" or "ctrl+p" or "ctrl+o" or "ctrl+s" or "ctrl+z" or "ctrl+y" or "ctrl+a" or "ctrl+c" or "ctrl+b" or "ctrl+i" or "ctrl+u"
+                    or "ctrl+tab" or "ctrl+shift+tab" or "ctrl+shift+t" or "ctrl+shift+p" or "ctrl+shift+n" or "ctrl+shift+f" or "ctrl+plus" or "ctrl+minus" or "ctrl+0"
+                    or "alt+left" or "alt+right" or "alt+up" or "alt+d" or "alt+tab";
+                var safeKey = !run.Foreign && (harmlessShortcut || Onscreen.Wanted(run.Words.Length > 0 ? run.Words : run.Recent)) && combo is not ("ctrl+w" or "delete" or "shift+delete" or "ctrl+enter");
                 return Act("input.act", new { app, keys = combo }, $"Press {combo} in {(app.Length > 0 ? app : "active window")}", t => k.Hands.Keys(combo, f?.Handle ?? 0, t), c, named: safeKey);
             }),
             new("move_cursor", "Smoothly move the mouse cursor (NO click, NO drag) to normalized 0..1000 primary-screen coordinates (0,0 = top-left, 1000,1000 = bottom-right). After moving, JARVIS pushes a fresh labeled grid frame with a bright RED crosshair showing exactly where the cursor landed. Never use drag_at just to move the cursor.", Obj(new { x = new { type = "integer", description = "horizontal 0..1000" }, y = new { type = "integer", description = "vertical 0..1000" } }, "x", "y"), async (e, c) =>

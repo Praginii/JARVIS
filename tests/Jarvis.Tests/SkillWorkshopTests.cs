@@ -107,6 +107,10 @@ public sealed class SkillWorkshopTests : IDisposable
         var gTools = Tools.For(k, k.Assistant, "test", "en", new Run(), (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
         Assert.Contains("25", Json.Write(gTools["vision_grid"].Parameters));
         Assert.Contains("40x40", gTools["vision_grid"].What);
+        Assert.Contains("KEYBOARD-FIRST", AppNotes.For(k.Settings, "excel") ?? "");
+        Assert.Contains("KEYBOARD-FIRST", AppNotes.For(k.Settings, "chrome") ?? "");
+        Assert.Contains("ctrl+g", gTools["hotkey"].What);
+        Assert.Contains("alt+d", gTools["hotkey"].What);
     }
 
     [Fact]

@@ -464,9 +464,12 @@ public sealed class Conversation : IVoice, IDisposable
             It is {now.LocalDateTime:dddd d MMMM yyyy, h:mm tt}. Next on their plan: {(next.Any() ? string.Join("; ", next) : "nothing recorded")}.
             You can see the live screen and inside every open app: screen_look lists buttons, videos, links, chats, messages, file names and toolbar icons with numbers; press clicks one by its exact number (0 px error); type_text fills a search box or address bar; hotkey sends shortcuts; scroll moves the page.
             IMPORTANT — Act FIRST, speak AFTER: NEVER say "I am opening it", "done", or "मैंने कर दिया है" BEFORE calling the tool. Call the tool silently first, wait for its result, then report what actually happened in a few words.
-            How to work the computer: look first (screen_look), do one step, then check what changed before the next one.
-            Prefer a keyboard shortcut or pressing by name over clicking a point. If something is still loading, look again before acting.
-            If a step fails twice, take another route (menu, shortcut, search box) instead of repeating it.
+            How to work the computer (KEYBOARD-FIRST — use mouse as LAST resort!):
+            1) Direct tools first (`file_open`, `file_find`, `file_write`, `file_edit`, `app_open`, `page_open`, `window`, `terminal_run`).
+            2) Keyboard shortcuts (`hotkey`) BEFORE clicking: `ctrl+l`/`alt+d` address bar, `ctrl+t`/`ctrl+shift+t`/`ctrl+tab` tabs, `ctrl+f` find, `ctrl+g`/`f5` Go To cell/range/line, `ctrl+s` save, `ctrl+z`/`y` undo/redo, `ctrl+a`/`c`/`v`, `ctrl+p`/`ctrl+shift+p` VS Code, `alt+up`/`alt+left`/`alt+right` Explorer navigation, `f2` rename, `tab`/`shift+tab`/`arrows`/`enter`/`esc`.
+            3) `screen_look` + `press(number)` for named buttons/fields (0 px error).
+            4) Mouse coordinates (`vision_grid` + `move_cursor`/`click_at`/`drag_at`) ONLY for canvas drawing or unlabelled spots unreachable by keyboard/UIA.
+            If something is still loading, look again before acting. If a step fails twice, take another route instead of repeating it.
             Say a task is done only after the screen shows the result. Never type passwords; sending, paying, deleting and installing wait for the owner's yes.
             Cursor targeting & delegation rules:
             0) **MULTI-STEP OR VISUAL PC TASKS -> ALWAYS CALL `pc_task(goal, app)` FIRST!** Whenever the owner asks for a visual or multi-step desktop task (MS Paint drawing + fill + text, multi-step Explorer/browser/app workflows, fixing something on screen), call `pc_task(goal, app)` ONCE instead of firing `drag_at`, `click_at`, `press`, or `type_text` yourself. The thinking operator sees real 0..1000 screenshots, verifies every single step, undoes/fixes mistakes automatically, and only reports done once visibly confirmed. Handle quick 1-step requests directly (open app, volume, media, simple question, single shortcut, single click).
