@@ -210,14 +210,14 @@ public sealed class Conversation : IVoice, IDisposable
         if (k.Attention.Mode(k.Presence).Mode is not (Quiet.None or Quiet.Break)) return;
         var now = Environment.TickCount64;
         if (now < Interlocked.Read(ref _gridHoldUntil)) return;
-        // Stream passive vision every 2.5s (and only on pixel changes) to cut API token usage sharply; vision_grid/vision_zoom send crisp frames on demand.
-        if (now - _frameAt < 2500 || Interlocked.CompareExchange(ref _framing, 1, 0) != 0) return;
+        // Stream passive vision every 5.0s (and only on pixel changes) to cut Live video token usage ~55%; vision_grid/vision_zoom/pc_task send crisp frames on demand.
+        if (now - _frameAt < 5000 || Interlocked.CompareExchange(ref _framing, 1, 0) != 0) return;
         _frameAt = now;
         _ = Task.Run(async () =>
         {
             try
             {
-                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 960, 0.55);
+                var cap = await Jarvis.Hands.Ocr.CaptureJpeg(_frameHash, 896, 0.50);
                 if (cap is { } f && _live == l && l.Open) { _frameHash = f.Hash; await l.SendFrame(f.Jpeg); }
             }
             catch (Exception e) { Log.Info("screen vision skipped: " + e.Message); }
@@ -230,10 +230,18 @@ public sealed class Conversation : IVoice, IDisposable
         if (_gone) return;
         try
         {
-            if (State == Talk.Speaking || State == Talk.Thinking || _ears?.Hearing == true) _until = DateTime.UtcNow.AddSeconds(Math.Max(5, k.Settings.Number("voice.followup", 8)));
-            Reopen(); if (State == Talk.Listening && DateTime.UtcNow > _until) Rest();
+            var followupSec = Math.Clamp(k.Settings.Number("voice.followup", 5), 3, 12);
+            var strictWake = k.Settings.Flag("voice.wake") && k.Settings.Get("voice.wake_strict", "true") != "false";
+            // Only extend the listen window while JARVIS itself is speaking/thinking or real speech was transcribed.
+            // Do NOT let continuous background noise/TV keep _ears.Hearing open forever!
+            if (State == Talk.Speaking || State == Talk.Thinking) _until = DateTime.UtcNow.AddSeconds(followupSec);
+            else if (_ears?.Hearing == true && _live?.Open != true) _until = DateTime.UtcNow.AddSeconds(followupSec);
+            Reopen();
+            if (State == Talk.Listening && DateTime.UtcNow > _until) Rest();
             StreamScreen();
-            if (_live is { Open: true } l && State is Talk.Off or Talk.Waiting && DateTime.UtcNow > _until.AddSeconds(50)) { _live?.Close(); _live = null; } // a forgotten session would spend the free allowance
+            // Close idle Live stream quickly (strict wake mode: 10s, else 20s) to stop background audio usage; Continuity handle resumes fast.
+            var idleCloseSec = strictWake ? 10 : 20;
+            if (_live is { Open: true } l && State is Talk.Off or Talk.Waiting && DateTime.UtcNow > _until.AddSeconds(idleCloseSec)) { _live?.Close(); _live = null; Log.Info("live voice closed after idle window to save quota"); }
             if (State is Talk.Off or Talk.Waiting) { var idle = TimeSpan.FromMinutes(k.Settings.Number("voice.release", 6)); _asr.Trim(idle); _cpuAsr.Trim(idle); _local.Trim(idle); }
             if (_live is { Leaving: true } g && State is Talk.Listening && _ears?.Hearing != true) { g.Close(); _ = Task.Run(Live); }
         }
@@ -311,7 +319,7 @@ public sealed class Conversation : IVoice, IDisposable
                 var byName = tools.ToDictionary(t => t.Name); l.Run = async (n, a, c) => { _calling = true; if (_eye) return "JARVIS has already done this itself. Say nothing."; if (!byName.TryGetValue(n, out var t)) return "There is no such tool."; if (Tools.Acts(n) || n == "jarvis") for (int i = 0; i < 12 && _heard.Length == 0 && _asked && _run.Recent.Length < 4; i++) await Task.Delay(100, c); Agreed(); if (_yes is { } done && Tools.Acts(n)) return $"The owner said yes and JARVIS has already carried it out, so do not do it again: {(await done).Text} Tell them briefly."; k.Core("open", Tools.Doing(n)); try { return await t.Run(a, c); } finally { k.Core("close"); } };
                 l.Audio += s => { Settle(); if (_eye) return; if (_replying == false) { _replying = true; if (_heardAt != default) Took("first-sound", (DateTime.UtcNow - _heardAt).TotalMilliseconds); Set(Talk.Speaking); Reached(_out.Queued); } _out.Play(s); };
                 l.Interrupted += () => { Pause(); _out.Cut(); _replying = false; _said = ""; Set(Talk.Listening); };
-                l.Heard += t => { lock (_text) { if (_heard.Length == 0) { if (_tour != null && !_calling && t.Trim().Length > 1) Pause(); _yes = null; _run.Foreign = false; if (!_run.SawOutsideContent) _run.Tainted = false; _run.Presses = 0; _acts = _run.Verified + _run.Failed; ask = null; _checked = false; } _heardAt = DateTime.UtcNow; _heard += t; _run.Words = _heard; } _run.Seen(t); var n = Interlocked.Increment(ref _piece); _ = Task.Delay(450).ContinueWith(_ => { if (n == Volatile.Read(ref _piece)) Settle(); }, TaskScheduler.Default); k.Pipe.Broadcast("caption", new { who = "owner", text = _heard, more = false }); };
+                l.Heard += t => { lock (_text) { if (_heard.Length == 0) { if (_tour != null && !_calling && t.Trim().Length > 1) Pause(); _yes = null; _run.Foreign = false; if (!_run.SawOutsideContent) _run.Tainted = false; _run.Presses = 0; _acts = _run.Verified + _run.Failed; ask = null; _checked = false; } _heardAt = DateTime.UtcNow; _until = DateTime.UtcNow.AddSeconds(Math.Clamp(k.Settings.Number("voice.followup", 5), 3, 12)); _heard += t; _run.Words = _heard; } _run.Seen(t); var n = Interlocked.Increment(ref _piece); _ = Task.Delay(450).ContinueWith(_ => { if (n == Volatile.Read(ref _piece)) Settle(); }, TaskScheduler.Default); k.Pipe.Broadcast("caption", new { who = "owner", text = _heard, more = false }); };
                 l.Said += t => { Settle(); if (_eye) return; lock (_text) _said += t; k.Pipe.Broadcast("caption", new { who = "jarvis", text = _said, more = false }); };
                 l.TurnDone += () =>
                 {

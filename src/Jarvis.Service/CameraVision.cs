@@ -105,6 +105,7 @@ public sealed partial class CameraVision : IDisposable
 
     async Task ReadLiveLoopAsync(Process proc, CancellationToken c)
     {
+        var exitWhy = "stream ended";
         try
         {
             while (!c.IsCancellationRequested && !proc.HasExited)
@@ -117,8 +118,8 @@ public sealed partial class CameraVision : IDisposable
                     using var doc = JsonDocument.Parse(line);
                     var root = doc.RootElement;
                     var type = root.Str("type") ?? "";
-                    if (type == "closed") break;
-                    if (type == "error") { Log.Info("camera live error: " + root.Str("error")); break; }
+                    if (type == "closed") { exitWhy = "preview window closed by user"; break; }
+                    if (type == "error") { exitWhy = root.Str("error") ?? "camera error"; Log.Info("camera live error: " + exitWhy); break; }
                     if (type != "frame") continue;
 
                     var faces = ParseFaces(root);
@@ -141,8 +142,8 @@ public sealed partial class CameraVision : IDisposable
                 catch (JsonException) { }
             }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception e) { Log.Info("camera loop ended: " + e.Message); }
+        catch (OperationCanceledException) { exitWhy = "stopped by request"; }
+        catch (Exception e) { exitWhy = e.Message; Log.Info("camera loop ended: " + e.Message); }
         finally
         {
             lock (_gate)
@@ -151,7 +152,7 @@ public sealed partial class CameraVision : IDisposable
             }
             try { if (!proc.HasExited) proc.Kill(true); } catch { }
             proc.Dispose();
-            Log.Info("camera live stopped");
+            Log.Info($"camera live stopped ({exitWhy})");
         }
     }
 

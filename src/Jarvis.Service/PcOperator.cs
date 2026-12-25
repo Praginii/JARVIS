@@ -252,7 +252,7 @@ public sealed class PcOperator(Kernel k)
                 if (decide != null) step = ParseStep(await decide(pendingZoom, msgs, c));
                 else
                 {
-                    var resp = await k.Cloud.Chat(msgs, null, deep: true, maxTokens: 900, schema: StepSchema, c: c);
+                    var resp = await k.Cloud.Chat(msgs, null, deep: true, maxTokens: 650, schema: StepSchema, c: c);
                     var content = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "{}";
                     step = ParseStep(content);
                 }
@@ -363,8 +363,8 @@ public sealed class PcOperator(Kernel k)
         var handle = win?.Handle ?? 0;
         var appName = win == null ? "desktop" : (Desk.Name(win) is { Length: > 0 } nm ? nm : win.Title);
         var jpeg = zoom != null
-            ? await Ocr.CaptureZoomJpeg(zoom.X1 ?? 0, zoom.Y1 ?? 0, zoom.X2 ?? 1000, zoom.Y2 ?? 1000, 1280, 0.82, c)
-            : await Ocr.CaptureGridJpeg(1280, 0.78, c);
+            ? await Ocr.CaptureZoomJpeg(zoom.X1 ?? 0, zoom.Y1 ?? 0, zoom.X2 ?? 1000, zoom.Y2 ?? 1000, 1024, 0.78, c)
+            : await Ocr.CaptureGridJpeg(1024, 0.70, c);
         var uia = "";
         if (handle != 0)
         {
