@@ -135,11 +135,12 @@ public sealed class Conversation : IVoice, IDisposable
             _held ??= [];
             if (_live?.Open != true && Cloud && DateTime.UtcNow > _rest) await Live();
             if (_live?.Open != true) _held = null;
-            if (_live?.Open != true) { k.Local.Warm(); _ = Task.Run(async () => { try { await Task.WhenAll(ReadyStt(), _local.Available ? Rehearse() : Task.CompletedTask); } catch (Exception e) { Log.Error("voice start", e); } }); if (!AnyStt) { Log.Info("local speech recogniser not installed; waiting for Gemini Live"); k.Show(new("notice", [new Notice(_why.Length > 0 ? $"{_why} Add a CPU Whisper model in models/asr/whisper-cpu or reconnect Gemini Live." : "Gemini Live isn't connected and no offline speech model is installed.", "warn")], null, 8)); } }
+            if (_live?.Open != true) { k.Local.Warm(); _ = Task.Run(async () => { try { await Task.WhenAll(ReadyStt(), _local.Available ? Rehearse() : Task.CompletedTask); } catch (Exception e) { Log.Error("voice start", e); } }); if (!AnyStt) { var nowMs = Environment.TickCount64; if (nowMs - Interlocked.Read(ref _noSttNoticeAt) > 60_000) { Interlocked.Exchange(ref _noSttNoticeAt, nowMs); Log.Info("local speech recogniser not installed; waiting for Gemini Live"); k.Show(new("notice", [new Notice(_why.Length > 0 ? $"{_why} Trying Gemini Live again shortly." : "Gemini Live isn't connected right now.", "warn")], null, 8)); } } }
         }
         finally { _door.Release(); }
     }
     /// <summary>Loads the offline voice and prepares the phrases that have to come instantly.</summary>
+    long _noSttNoticeAt;
     async Task Rehearse() { foreach (var (t, l) in new[] { ("One moment.", "en"), ("Yes?", "en"), ("एक क्षण।", "hi") }) await foreach (var _ in _local.Speak(t, l, default)) { } }
     bool Cloud => k.Settings.Get("voice.provider", "gemini") == "gemini" && k.Secrets.Has("gemini");
     void Rest() { _open = _named = false; _held = null; Pause(); _turn.Cancel(); Set(Talk.Off); State = _wake ? Talk.Waiting : Talk.Off; if (!_wake) Mic_(false); k.Core("close"); }

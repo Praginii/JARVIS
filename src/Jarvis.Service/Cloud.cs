@@ -42,7 +42,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
     public string Model(Provider p) => settings.Get("cloud.model." + p.Id) is { Length: > 0 } m ? m : p.Id == "gemini" ? settings.Get("gemini.model", "gemini-flash-lite-latest") : "";
     public bool Ready(Provider p) => Base(p).Length > 0 && (p.Id == "custom" || secrets.Has(p.Secret)) && Model(p).Length > 0;
     long Today => Provider.All.Sum(p => usage.Requests(p.Id));
-    public bool Available => settings.Flag("mind.cloud") && Ready(Chosen) && DateTime.UtcNow > _rest && Today < settings.Number("cloud.day", settings.Number("gemini.day", 200));
+    public bool Available => settings.Flag("mind.cloud") && (Ready(Chosen) || Provider.All.Any(Ready)) && DateTime.UtcNow > _rest && Today < settings.Number("cloud.day", settings.Number("gemini.day", 200));
 
     HttpRequestMessage Ask(Provider p, HttpMethod m, string path)
     {
@@ -57,34 +57,59 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
 
     async Task<JsonElement> ChatWithFallback(Provider p, JsonArray messages, JsonArray? tools, bool deep, int maxTokens, JsonNode? schema, bool must, CancellationToken c)
     {
-        var primary = Model(p);
-        var candidates = p.Id == "gemini"
-            ? new[] { primary, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-            : [primary];
+        var tried = new List<Provider>();
+        var queue = new List<Provider> { p };
+        foreach (var alt in Provider.All)
+            if (alt.Id != p.Id && Ready(alt)) queue.Add(alt);
+        // Prefer Gemini first among backups when the primary isn't Gemini.
+        if (queue.Count > 2)
+        {
+            var gIdx = queue.FindIndex(1, x => x.Id == "gemini");
+            if (gIdx > 1) { var g = queue[gIdx]; queue.RemoveAt(gIdx); queue.Insert(1, g); }
+        }
 
         Exception? last = null;
-        for (int idx = 0; idx < candidates.Length; idx++)
+        for (int pIdx = 0; pIdx < queue.Count; pIdx++)
         {
-            try
+            var cur = queue[pIdx];
+            var hasMoreProviders = pIdx < queue.Count - 1;
+            tried.Add(cur);
+            var primary = Model(cur);
+            var candidates = cur.Id == "gemini"
+                ? new[] { primary, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                : [primary];
+
+            for (int idx = 0; idx < candidates.Length; idx++)
             {
-                var d = await ChatModel(p, candidates[idx], messages, tools, deep, maxTokens, schema, must, c, isLast: idx == candidates.Length - 1);
-                LastError = null;
-                return d;
-            }
-            catch (HttpRequestException e) when (idx < candidates.Length - 1 && (e.Message.Contains("(503)") || e.Message.Contains("(500)") || e.Message.Contains("(504)") || e.Message.Contains("(429)") || e.Message.Contains("limit") || e.Message.Contains("doesn't know that model")))
-            {
-                last = e;
-                Log.Info($"{p.Id} {candidates[idx]} busy, falling back to {candidates[idx + 1]}");
-            }
-            catch (TaskCanceledException e) when (!c.IsCancellationRequested && idx < candidates.Length - 1)
-            {
-                last = e;
-                Log.Info($"{p.Id} {candidates[idx]} timed out, falling back to {candidates[idx + 1]}");
-            }
-            catch (Exception e)
-            {
-                LastError = e.Message;
-                throw;
+                var hasNext = idx < candidates.Length - 1 || hasMoreProviders;
+                try
+                {
+                    var d = await ChatModel(cur, candidates[idx], messages, tools, deep, maxTokens, schema, must, c, isLast: !hasNext);
+                    LastError = null;
+                    _rest = default;
+                    if (cur.Id != p.Id) Log.Info($"provider fallback succeeded: {p.Id} -> {cur.Id} ({candidates[idx]})");
+                    return d;
+                }
+                catch (HttpRequestException e) when (hasNext && (e.Message.Contains("(503)") || e.Message.Contains("(500)") || e.Message.Contains("(504)") || e.Message.Contains("(429)") || e.Message.Contains("limit") || e.Message.Contains("doesn't know that model") || e.Message.Contains("refused the key")))
+                {
+                    last = e;
+                    var nextLabel = idx < candidates.Length - 1 ? candidates[idx + 1] : $"{queue[pIdx + 1].Id} ({Model(queue[pIdx + 1])})";
+                    Log.Info($"{cur.Id} {candidates[idx]} busy/limited, falling back to {nextLabel}");
+                }
+                catch (TaskCanceledException e) when (!c.IsCancellationRequested && hasNext)
+                {
+                    last = e;
+                    var nextLabel = idx < candidates.Length - 1 ? candidates[idx + 1] : $"{queue[pIdx + 1].Id} ({Model(queue[pIdx + 1])})";
+                    Log.Info($"{cur.Id} {candidates[idx]} timed out, falling back to {nextLabel}");
+                }
+                catch (Exception e)
+                {
+                    LastError = e.Message;
+                    if (!hasMoreProviders) throw;
+                    last = e;
+                    Log.Info($"{cur.Id} failed ({e.Message}), falling back to {queue[pIdx + 1].Id}");
+                    break;
+                }
             }
         }
         LastError = last?.Message ?? $"{p.Name} did not answer.";

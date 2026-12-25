@@ -29,7 +29,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
     {
         var key = secrets.Get("gemini") ?? throw new LiveClosed("No Gemini key has been added."); var w = System.Diagnostics.Stopwatch.StartNew(); _stop = new(); _leaving = false;
         var ws = new ClientWebSocket(); ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20); ws.Options.CollectHttpResponseDetails = true; ws.Options.SetRequestHeader("x-goog-api-key", key);
-        using var t = CancellationTokenSource.CreateLinkedTokenSource(c); t.CancelAfter(8000);
+        using var t = CancellationTokenSource.CreateLinkedTokenSource(c); t.CancelAfter(20000);
         try
         {
             await ws.ConnectAsync(new Uri(endpoint ?? Google), t.Token); _ws = ws; await Send(Setup(model, system, tools, settings.Get("voice.gemini", "Charon"), memory.For(model)), t.Token);
