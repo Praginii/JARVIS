@@ -35,7 +35,7 @@ public sealed class Ears : IDisposable
     }
 
     /// <summary>How readily the name is heard: more boost or a lower threshold wakes more easily, and more often by mistake. Set from the bench in tests/Jarvis.VoiceLab.</summary>
-    public static float Boost = 2.0f, Sure = .10f;
+    public static float Boost = 2.4f, Sure = .10f;
 
     public void EnableWake(bool on)
     {
@@ -43,14 +43,16 @@ public sealed class Ears : IDisposable
         var c = new KeywordSpotterConfig { MaxActivePaths = 4, KeywordsScore = Boost, KeywordsThreshold = Sure }; c.FeatConfig.SampleRate = Mic.Rate; c.FeatConfig.FeatureDim = 80; c.ModelConfig.Transducer.Encoder = Where.Kws("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Transducer.Decoder = Where.Kws("decoder-epoch-12-avg-2-chunk-16-left-64.onnx"); c.ModelConfig.Transducer.Joiner = Where.Kws("joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Tokens = Where.Kws("tokens.txt"); c.ModelConfig.NumThreads = 1;
         // The library reads the names once, from a file (handed over in memory they lose their accents), so the file is this moment's own.
         var file = Path.Combine(Path.GetTempPath(), $"jarvis-names-{Guid.NewGuid():n}.txt"); File.WriteAllText(file, Names(), new UTF8Encoding(false)); c.KeywordsFile = file;
-        try { _spot = new(c); _wake = _spot.CreateStream(); } finally { try { File.Delete(file); } catch (IOException) { } }
+        try { _spot = new(c); _wake = _spot.CreateStream(); Log.Info("wake word spotter active (boost=" + Boost + ", threshold=" + Sure + ")"); }
+        catch (Exception e) { Log.Error("wake word spotter failed to load", e); }
+        finally { try { File.Delete(file); } catch (IOException) { } }
     }
     /// <summary>Spellings of the name in the spotter's own word pieces, covering how people say it.</summary>
     static string Names()
     {
         var known = File.ReadLines(Where.Kws("tokens.txt")).Select(l => l.Split(' ')[0]).ToHashSet();
         // Taken from what this model really hears across 15 voices, not from how the name is spelled.
-        string[] say = ["▁JA V AS", "▁JA R VI S", "▁JA R V IS", "▁JA R V I S", "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE", "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S"];
+        string[] say = ["▁JA V AS", "▁JA R VI S", "▁JA R V IS", "▁JA R V I S", "▁JA R VE S", "▁JA R VI CE", "▁JA R V E S", "▁JA R W I S", "▁JA VI S", "▁JA R VE E S", "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE", "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S"];
         return string.Join('\n', say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + " @JARVIS"));
     }
 

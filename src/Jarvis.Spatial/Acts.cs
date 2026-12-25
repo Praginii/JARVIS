@@ -41,6 +41,13 @@ public sealed partial class App
             case "hud.on": Hud(true); break;
             case "dim": _pit.Dim = !_pit.Dim; break;
             case "review": if (Of("review") is { Leaving: < 0 } c) { c.Dismiss(); Rects(); } else OpenReview(); break;
+            case "settings":
+            {
+                var exe = Path.Combine(AppContext.BaseDirectory, "JarvisSettings.exe");
+                if (File.Exists(exe)) { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose(); _s.Play("tick"); }
+                else if (_online) _ = Send("ask", new { text = "open settings", via = "typed", speak = false });
+                break;
+            }
             case "boot": Boot(); break;
             case "talk": if (_online) _ = Send("listen"); else return "the core isn't connected"; break;
             case "type": TypeLine(); break;

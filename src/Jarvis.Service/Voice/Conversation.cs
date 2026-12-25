@@ -57,6 +57,7 @@ public sealed class Conversation : IVoice, IDisposable
             if (wake || _open && State is not (Talk.Off or Talk.Waiting)) Mic_(true);
             else Mic_(false);
             if (State is Talk.Off or Talk.Waiting) State = _wake ? Talk.Waiting : Talk.Off;
+            if (_wake) Log.Info($"wake word armed (mic={(_mic.Running ? _mic.Name : "closed")})");
         }
         catch (Exception e)
         {
