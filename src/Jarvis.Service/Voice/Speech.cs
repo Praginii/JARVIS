@@ -23,7 +23,7 @@ static class Where
 /// <summary>Cleans, finds and cuts out speech. Runs on one thread, on 32 ms frames.</summary>
 public sealed class Ears : IDisposable
 {
-    readonly VoiceActivityDetector _vad; readonly OnlineSpeechDenoiser? _clean; KeywordSpotter? _spot; OnlineStream? _wake; bool _was; readonly List<float> _keep = []; int _hot, _quiet; readonly float _pause; readonly List<float> _past = []; int _from = -1;
+    readonly VoiceActivityDetector _vad; readonly OnlineSpeechDenoiser? _clean; KeywordSpotter? _spot; OnlineStream? _wake; bool _was; readonly List<float> _keep = []; int _hot, _quiet; readonly float _pause; readonly List<float> _past = []; int _from = -1; float _wakeGain = 1f;
     /// <summary>Started: speech is certain. Paused: a short gap, worth starting recognition on. Resumed: the gap wasn't the end. Finished: the turn is over.</summary>
     public event Action? Started; public event Action<float[]>? Paused; public event Action? Resumed; public event Action<float[]>? Finished; public event Action? Woken; public bool Wake { get; private set; }
 
@@ -34,8 +34,8 @@ public sealed class Ears : IDisposable
         if (denoise) { var d = new OnlineSpeechDenoiserConfig(); d.Model.Gtcrn.Model = Where.Audio("gtcrn_simple.onnx"); d.Model.NumThreads = 1; _clean = new(d); }
     }
 
-    /// <summary>How readily the name is heard: more boost or a lower threshold wakes more easily, and more often by mistake. Set from the bench in tests/Jarvis.VoiceLab.</summary>
-    public static float Boost = 2.4f, Sure = .10f;
+    /// <summary>How readily the name is heard: more boost or a lower threshold wakes more easily, and more often by mistake. Tuned on real + negative audio in VoiceLab.</summary>
+    public static float Boost = 2.6f, Sure = .06f;
 
     public void EnableWake(bool on)
     {
@@ -51,8 +51,19 @@ public sealed class Ears : IDisposable
     static string Names()
     {
         var known = File.ReadLines(Where.Kws("tokens.txt")).Select(l => l.Split(' ')[0]).ToHashSet();
-        // Taken from what this model really hears across 15 voices, not from how the name is spelled.
-        string[] say = ["▁JA V AS", "▁JA R VI S", "▁JA R V IS", "▁JA R V I S", "▁JA R VE S", "▁JA R VI CE", "▁JA R V E S", "▁JA R W I S", "▁JA VI S", "▁JA R VE E S", "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE", "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S"];
+        // Taken from what this model really hears across 15+ voices including Indian/Hindi accents, not from how the name is spelled.
+        string[] say = [
+            "▁JA V AS", "▁JA R VI S", "▁JA R V IS", "▁JA R V I S", "▁JA R VE S",
+            "▁JA R VI CE", "▁JA R V E S", "▁JA R W I S", "▁JA VI S", "▁JA R VE E S",
+            "▁JA R V A S", "▁JA R VI SH", "▁JA R VE SH", "▁JA R V ES", "▁JA R V ISH",
+            "▁JA R W E S", "▁JA R W A S", "▁JA R W IS", "▁JA R B I S",
+            "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE",
+            "▁JE R VI S", "▁JE R VE S", "▁JE R V IS",
+            "▁CHA R VI S", "▁CHA R VE S", "▁CHA R V IS", "▁CHA R V I S", "▁CHA R V E S", "▁CHA R V ES",
+            "▁CHA R W I S", "▁CHA R W E S",
+            "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁HE Y ▁JA R VE S", "▁HE Y ▁CHA R VI S",
+            "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S"
+        ];
         return string.Join('\n', say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + " @JARVIS"));
     }
 
@@ -61,8 +72,9 @@ public sealed class Ears : IDisposable
         if (_clean != null) { _keep.AddRange(_clean.Run(frame, Mic.Rate).Samples ?? []); if (_keep.Count < Mic.Frame) return; frame = [.. _keep.Take(Mic.Frame)]; _keep.RemoveRange(0, Mic.Frame); }
         if (Wake && _spot != null && _wake != null)
         {
-            _wake.AcceptWaveform(Mic.Rate, frame);
-            while (_spot.IsReady(_wake)) { _spot.Decode(_wake); if (_spot.GetResult(_wake).Keyword.Length > 0) { _spot.Reset(_wake); Woken?.Invoke(); } }
+            var boosted = NormalizeForWake(frame);
+            _wake.AcceptWaveform(Mic.Rate, boosted);
+            while (_spot.IsReady(_wake)) { _spot.Decode(_wake); var kw = _spot.GetResult(_wake).Keyword; if (kw.Length > 0) { Log.Info($"wake word hit: {kw}"); _spot.Reset(_wake); Woken?.Invoke(); } }
         }
         _vad.AcceptWaveform(frame); while (!_vad.IsEmpty()) _vad.Pop(); var now = _vad.IsSpeechDetected(); _past.AddRange(frame);
         if (now && !_was) { if (_from < 0) _from = Math.Max(0, _past.Count - Mic.Rate * 55 / 100); else if (_quiet > 0) Resumed?.Invoke(); _quiet = 0; } // the detector needs a moment, so reach back for the first word
@@ -71,8 +83,20 @@ public sealed class Ears : IDisposable
         if (_from >= 0 && (!now && _quiet >= _pause * Mic.Rate || _past.Count - _from > Mic.Rate * 28)) { var s = Cut(); _from = -1; _quiet = 0; _past.Clear(); Finished?.Invoke(s); }
         if (_from < 0 && _past.Count > Mic.Rate * 2) _past.RemoveRange(0, _past.Count - Mic.Rate); _was = now;
     }
+    float[] NormalizeForWake(float[] frame)
+    {
+        float sum = 0f; for (int i = 0; i < frame.Length; i++) sum += frame[i] * frame[i];
+        float rms = MathF.Sqrt(sum / frame.Length);
+        // Ignore near-silence so background hiss is never amplified; gently lift quiet laptop mics toward 0.08 RMS.
+        float want = rms > 0.004f ? Math.Clamp(0.08f / rms, 1f, 6f) : _wakeGain;
+        _wakeGain += (want - _wakeGain) * 0.25f;
+        if (_wakeGain <= 1.05f) return frame;
+        var outFrame = new float[frame.Length];
+        for (int i = 0; i < frame.Length; i++) outFrame[i] = MathF.Tanh(frame[i] * _wakeGain);
+        return outFrame;
+    }
     float[] Cut() => [.. _past.Skip(_from).SkipLast(Math.Max(0, _quiet - Mic.Rate * 15 / 100))];
-    public void Reset() { _vad.Reset(); _hot = _quiet = 0; _was = false; _from = -1; _keep.Clear(); _past.Clear(); }
+    public void Reset() { _vad.Reset(); if (_spot != null && _wake != null) _spot.Reset(_wake); _wakeGain = 1f; _hot = _quiet = 0; _was = false; _from = -1; _keep.Clear(); _past.Clear(); }
     public bool Hearing => _was;
     public void Dispose() { _vad.Dispose(); _clean?.Dispose(); _wake?.Dispose(); _spot?.Dispose(); }
 }

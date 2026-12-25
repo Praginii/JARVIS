@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Jarvis.Core;
 using Jarvis.Core.Guardian;
+using Jarvis.Core.Mind;
 using Jarvis.Core.Planning;
 using Jarvis.Core.Store;
 using Jarvis.Service;
@@ -156,4 +157,59 @@ public class LiveVoiceTests : IDisposable
     {
         await k.Assistant.Act("mail.send", new { to = "a@b.c" }, "Send the reply", "t", _ => Task.FromResult(new Outcome(true, "sent", true)), "en", Origin.Model); Assert.Contains("on screen", (await k.Assistant.Ask("approve", "voice", false)).Text); Assert.Single(k.Guardian.Pending()); Assert.Equal("sent", (await k.Assistant.Ask("approve", "typed", false)).Text);
     }
+
+    [Fact] public async Task Saying_stop_silences_and_rests_immediately_before_turn_complete()
+    {
+        k.Settings.Set("voice.wake", "true", Origin.Owner); v.Arm(); await Until(() => _mic.Running && v.State == Talk.Waiting, "waiting");
+        var sendStop = new TaskCompletionSource();
+        g.Script = async (w, _) => { await FakeGemini.Send(w, FakeGemini.Sound(4800)); await sendStop.Task; await FakeGemini.Send(w, Heard("स्टॉप")); await FakeGemini.Send(w, FakeGemini.Sound(2400)); };
+        await v.Listen(); await Until(() => v.State == Talk.Speaking && _out.Samples >= 4800, "speaking");
+        var beforeSamples = _out.Samples;
+        sendStop.SetResult();
+        await Until(() => _out.Cuts > 0 && v.State == Talk.Waiting, "silenced and resting before turnComplete");
+        await Task.Delay(250);
+        Assert.Equal(beforeSamples, _out.Samples);
+    }
+
+    [Fact] public async Task Does_not_sleep_while_awaiting_reply_or_tool_finishes()
+    {
+        k.Settings.Set("voice.wake", "true", Origin.Owner); k.Settings.Set("voice.followup", "4", Origin.Owner); v.Arm();
+        await Until(() => _mic.Running && v.State == Talk.Waiting, "waiting");
+        g.Script = async (w, _) => { await FakeGemini.Send(w, Heard("calculate something")); };
+        await v.Listen();
+        await Until(() => g.Connections == 1 && v.State == Talk.Listening, "connected");
+        // Pretend _until already expired while _awaitingReply is active — Tick must NOT sleep mid-reply!
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        typeof(Conversation).GetField("_until", own)!.SetValue(v, DateTime.UtcNow.AddSeconds(-10));
+        typeof(Conversation).GetField("_awaitingReply", own)!.SetValue(v, true);
+        typeof(Conversation).GetField("_awaitingSince", own)!.SetValue(v, DateTime.UtcNow);
+        typeof(Conversation).GetMethod("Tick", own)!.Invoke(v, null);
+        Assert.Equal(Talk.Listening, v.State);
+        // Same while a tool call is running!
+        typeof(Conversation).GetField("_awaitingReply", own)!.SetValue(v, false);
+        typeof(Conversation).GetField("_activeCalls", own)!.SetValue(v, 1);
+        typeof(Conversation).GetField("_until", own)!.SetValue(v, DateTime.UtcNow.AddSeconds(-10));
+        typeof(Conversation).GetMethod("Tick", own)!.Invoke(v, null);
+        Assert.Equal(Talk.Listening, v.State);
+        // Once reply & tool finish AND followup expires, Tick puts it cleanly into Waiting (standby).
+        typeof(Conversation).GetField("_activeCalls", own)!.SetValue(v, 0);
+        typeof(Conversation).GetField("_until", own)!.SetValue(v, DateTime.UtcNow.AddSeconds(-1));
+        typeof(Conversation).GetMethod("Tick", own)!.Invoke(v, null);
+        Assert.Equal(Talk.Waiting, v.State);
+    }
+
+    [Theory]
+    [InlineData("stop", "stop")]
+    [InlineData("stop talking", "stop")]
+    [InlineData("Jarvis stop", "stop")]
+    [InlineData("स्टॉप", "stop")]
+    [InlineData("चुप", "stop")]
+    [InlineData("चुप हो जाओ", "stop")]
+    [InlineData("रुको", "stop")]
+    [InlineData("बस करो", "stop")]
+    [InlineData("shut up", "stop")]
+    [InlineData("chup ho jao", "stop")]
+    [InlineData("quiet mode", "quiet.on")]
+    [InlineData("stop the video", null)]
+    public void Router_maps_stop_phrases_accurately(string said, string? want) => Assert.Equal(want, Router.Read(said)?.Name);
 }
