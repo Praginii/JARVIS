@@ -2,11 +2,12 @@
 
 # JARVIS
 
-**A personal AI assistant for Windows that you talk to or type to**
+**Autonomous AI Desktop Assistant for Windows — Voice, Vision, Skills & Multi-Agent Runtime**
 
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
+[![GitHub](https://img.shields.io/badge/Praginii-JARVIS-181717?logo=github)](https://github.com/Praginii/JARVIS)
 
 ![The JARVIS cockpit, with demo data](docs/images/cockpit.jpg)
 
@@ -22,12 +23,14 @@ It is free and open source. You bring your own AI: an online service with your o
 
 ## What it does
 
-- **Talk or type** in English, Hindi or Hinglish. It can answer to its name, or stay silent until you press a key.
-- **Plans your day** around deadlines, and reminds you.
-- **Researches and explains** with sources, pictures and a guided tour.
-- **Works your PC**: opens apps and files, controls media, and presses buttons in other windows when you ask.
-- **Asks first** before anything that can't be undone, keeps a record of every action, and has an emergency stop.
-- **Your choice of AI**: Gemini, ChatGPT, Claude, OpenRouter, Groq, any server that speaks the OpenAI format, or a model on your own graphics card.
+- **Talk or type** in English, Hindi or Hinglish with natural Gemini Live voice (plus local wake word `"Jarvis"` tuned for English & Indian/Hindi accents).
+- **Calibrated PC control**: UIA targeting (`screen_look` + `press`), labeled `0..1000` grid (`vision_grid`) and zoomed crops (`vision_zoom`), look-before-click guard, smooth cursor glide (`move_cursor`, `click_at`, `drag_at`), and full keyboard shortcuts (`hotkey`, `fast_paste`, `pc_batch`).
+- **Direct file & code tools**: `file_write`, `file_read`, `file_mkdir`, `file_move`, `file_find`, `file_open`, and safe Recycle-Bin `file_trash` (files & folders) with on-screen **Approve / Decline** popups, `Ctrl+Alt+Y`/`N`, and voice approval.
+- **Persistent Memory & Self-Learning**: `MEMORY.md`, `SOUL.md`, daily `memory/YYYY-MM-DD.md` logs, and `SkillWorkshop` (`data/skills/*.md` playbooks, web research via `skill_learn_web`, and log-based `self_improve` with deduplication).
+- **Multi-Agent Background Runtime**: `agent_spawn` and `agent_team` run specialized workers (`researcher`, `planner`, `analyst`, `coder`) in parallel without blocking voice or stealing your cursor.
+- **Direct Settings & Opt-in Admin Mode**: Click the **Settings** gear icon right on the bottom dock (or Controls → **Open Settings**). Use **Permissions → Restart as Admin** (`scripts/run-as-admin.ps1`) whenever you want elevated Windows UAC privileges.
+- **Plans your day & researches visually**: Deadlines, reminders, YouTube single-tab search/play, and rich glass-cockpit explanations.
+- **Your choice of AI**: Gemini, ChatGPT, Claude, OpenRouter, Groq, any OpenAI-compatible server, or local GPU models.
 
 | Research with its sources | Deep focus, the original eye |
 |---|---|
@@ -86,7 +89,7 @@ Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\Jarvis`. What yo
 You need Windows 10 or 11, the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Git for Windows](https://git-scm.com/download/win). In Git Bash:
 
 ```bash
-git clone https://github.com/<your-username>/Jarvis.git
+git clone https://github.com/Praginii/JARVIS.git
 cd JARVIS
 bash scripts/get-models.sh small   # three small voice models, about 20 MB
 ./run.sh                           # builds and starts JARVIS
@@ -115,4 +118,6 @@ Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). Other people's work inside it is listed in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md). This project is customized from the MIT-licensed [ITACHI](LICENSE) codebase. The optional red eye patterns are **not** covered by the MIT licence and are kept for personal use only; read [NOTICE.md](NOTICE.md) before you redistribute them. An original eye design, which the MIT licence does cover, can be chosen in Settings under Behaviour.
+Licensed under the [MIT License](LICENSE) — **Copyright (c) 2026 Praginii** (for JARVIS modifications, features, and additions) and upstream **MIT** copyright retained as required by law (see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md)). Third-party libraries and inspirations are documented in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+
+The optional red eye patterns in `src/Jarvis.Spatial/Fx.hlsl` are excluded from the MIT license (personal use only); the built-in golden **Deep Focus** design in Settings → Behaviour is covered by MIT.
