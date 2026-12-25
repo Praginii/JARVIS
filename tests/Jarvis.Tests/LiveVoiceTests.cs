@@ -234,6 +234,24 @@ public class LiveVoiceTests : IDisposable
         gate.SetResult();
     }
 
+    [Fact] public async Task Idle_fallback_live_session_auto_recovers_to_primary_model()
+    {
+        k.Settings.Set("voice.wake", "true", Origin.Owner);
+        k.Settings.Set("voice.model", "gemini-4-live", Origin.Owner);
+        k.Settings.Set("voice.model2", "gemini-live-1", Origin.Owner);
+        v.Arm(); await Until(() => _mic.Running && v.State == Talk.Waiting, "waiting");
+        // Connect directly on the secondary model so fallback recovery path is exercised.
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var fb = new LiveSession(k.Secrets, k.Settings, k.Usage, "gemini-live-1", (Continuity)typeof(Conversation).GetField("_thread", own)!.GetValue(v)!, g.Url);
+        await fb.Connect("sys", [], default);
+        typeof(Conversation).GetField("_live", own)!.SetValue(v, fb);
+        typeof(Conversation).GetField("_primaryLiveRetryAt", own)!.SetValue(v, DateTime.UtcNow.AddSeconds(-1));
+        typeof(Conversation).GetField("_until", own)!.SetValue(v, DateTime.UtcNow.AddSeconds(30));
+        typeof(Conversation).GetMethod("Tick", own)!.Invoke(v, null);
+        Assert.Equal("local", v.Provider); // fallback dropped cleanly while idle so next turn tries primary
+        Assert.False(fb.Open);
+    }
+
     [Theory]
     [InlineData("stop", "stop")]
     [InlineData("stop talking", "stop")]

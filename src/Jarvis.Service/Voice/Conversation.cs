@@ -19,7 +19,8 @@ public sealed class Conversation : IVoice, IDisposable
 {
     readonly Kernel k; readonly IMic _mic; readonly ISpeaker _out; readonly Whisper _asr; readonly CpuStt _cpuAsr; readonly LocalVoice _local; readonly WindowsVoice _last = new(); readonly string? _endpoint;
     Ears? _ears; LiveSession? _live; readonly BlockingCollection<float[]> _frames = new(400); CancellationTokenSource _turn = new(); CancellationTokenSource _say = new(); readonly SemaphoreSlim _mouth = new(1), _door = new(1), _liveGate = new(1, 1); readonly Timer _tick;
-    DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt, _awaitingSince; volatile string _said = "", _heard = ""; string _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone, _connecting, _awaitingReply, _stopHandled, _quotaBlocked; int _activeCalls; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
+    DateTime _again; int _tries; DateTime _until, _rest, _wokeAt, _speechAt, _heardAt, _awaitingSince, _primaryLiveRetryAt; volatile string _said = "", _heard = ""; string _why = ""; volatile bool _wake, _wokenNow, _named, _replying, _busy, _gone, _connecting, _awaitingReply, _stopHandled, _quotaBlocked; int _activeCalls; float _echo; Run _run = new(); readonly Continuity _thread = new(); readonly Queue<(string Stage, double Ms)> _lat = new(); long _levelAt;
+    string PrimaryLiveModel => k.Settings.Get("voice.model", "gemini-4-live");
     double FollowupSeconds => Math.Clamp(k.Settings.Number("voice.followup", 12), 5, 30);
     bool HasPendingApproval => k.Guardian.Pending().Count > 0;
     bool BusyWithReply => _connecting || _replying || Volatile.Read(ref _activeCalls) > 0 || _out.Playing || _out.Queued > 0 || HasPendingApproval || (_awaitingReply && DateTime.UtcNow - _awaitingSince < TimeSpan.FromSeconds(45));
@@ -254,6 +255,14 @@ public sealed class Conversation : IVoice, IDisposable
             // Keep Live warm longer (60s strict / 90s normal) so reading a file/dialog or brief pauses don't tear down the session 20+ times a session.
             var idleCloseSec = strictWake ? 60 : 90;
             if (_live is { Open: true } l && State is Talk.Off or Talk.Waiting && !busy && DateTime.UtcNow > _until.AddSeconds(idleCloseSec)) { _live?.Close(); _live = null; Log.Info("live voice closed after idle window to save quota"); }
+            // Auto-recover from fallback Live model (e.g. gemini-live-1) back to primary (gemini-4-live) ONLY while idle.
+            if (_live is { Open: true } fb && fb.Model != PrimaryLiveModel && State is Talk.Off or Talk.Waiting && !busy && !_quotaBlocked && DateTime.UtcNow >= _primaryLiveRetryAt)
+            {
+                Log.Info($"live voice auto-recovery: resetting idle fallback {fb.Model} so next turn tries {PrimaryLiveModel}");
+                _thread.Handle = null; _thread.Model = null;
+                _primaryLiveRetryAt = DateTime.UtcNow.AddMinutes(5);
+                fb.Close(); if (_live == fb) _live = null;
+            }
             if (State is Talk.Off or Talk.Waiting) { var idle = TimeSpan.FromMinutes(k.Settings.Number("voice.release", 6)); _asr.Trim(idle); _cpuAsr.Trim(idle); _local.Trim(idle); }
             if (_live is { Leaving: true } g && State is Talk.Listening && !busy && _ears?.Hearing != true) { g.Close(); _ = Task.Run(Live); }
         }
@@ -383,7 +392,14 @@ public sealed class Conversation : IVoice, IDisposable
                     _ = _out.Drained().ContinueWith(_ => { if (State is Talk.Speaking or Talk.Thinking && !_replying && !_awaitingReply && Volatile.Read(ref _activeCalls) == 0 && !HasPendingApproval && _open) { k.Core("close"); _until = DateTime.UtcNow.AddSeconds(FollowupSeconds); Set(Talk.Listening); } }, TaskScheduler.Default);
                 };
                 l.Closed += e => { _why = e.Message; Log.Info("live voice ended: " + e.Message); _quotaBlocked = e.Quota; if (e.Quota) _rest = DateTime.UtcNow.AddHours(1); if (Expired(e.Message)) { _thread.Handle = null; _thread.Model = null; } _replying = false; _awaitingReply = false; if (_live == l) _live = null; if (State is Talk.Listening or Talk.Speaking or Talk.Thinking) { if (!e.Quota && _open) _ = Task.Run(async () => { if (Expired(e.Message) || e.Message.Contains("dropped", StringComparison.OrdinalIgnoreCase)) await Task.Delay(1500); await Live(); }); else { Set(Talk.Listening); if (AnyStt) _ = Task.Run(() => ReadyStt()); } } };
-                try { await l.Connect(Persona(), tools, default); _live = l; _why = ""; _quotaBlocked = false; return; }
+                try
+                {
+                    await l.Connect(Persona(), tools, default);
+                    _live = l; _why = ""; _quotaBlocked = false;
+                    _primaryLiveRetryAt = model == PrimaryLiveModel ? DateTime.MinValue : DateTime.UtcNow.AddMinutes(3);
+                    if (model != PrimaryLiveModel) Log.Info($"live voice on fallback {model}; will check {PrimaryLiveModel} again when idle in 3m");
+                    return;
+                }
                 catch (LiveClosed e)
                 {
                     Log.Info($"{model}: {e.Message}"); _why = e.Message; l.Dispose();
