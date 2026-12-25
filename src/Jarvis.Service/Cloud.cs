@@ -75,9 +75,21 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
             var hasMoreProviders = pIdx < queue.Count - 1;
             tried.Add(cur);
             var primary = Model(cur);
-            var candidates = cur.Id == "gemini"
-                ? new[] { primary, "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-flash-latest" }.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-                : [primary];
+            string[] candidates;
+            if (cur.Id == "gemini")
+            {
+                candidates = deep
+                    ? new[] { "gemini-3-flash-preview", "gemini-3.5-flash-lite", primary, "gemini-3.1-flash-lite", "gemini-flash-lite-latest" }
+                        .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                    : new[] { primary, "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3-flash-preview" }
+                        .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            else if (cur.Id == "openrouter")
+            {
+                candidates = new[] { primary, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3.5-lightning:free", "~recursive/flint-latest:free" }
+                    .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            else candidates = [primary];
 
             for (int idx = 0; idx < candidates.Length; idx++)
             {
@@ -175,7 +187,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
         if (provider == "openrouter") of = [.. of.Where(m => m.TryGetProperty("supported_parameters", out var s) && s.ValueKind == JsonValueKind.Array && s.EnumerateArray().Any(x => x.ToString() == "tools"))]; // without tools it can't act
         var ids = of.Select(m => m.Str("id")!).Select(i => i.StartsWith("models/") ? i[7..] : i).Where(i => provider == "custom" || !Regex.IsMatch(i, "embed|whisper|tts|audio|image|imagen|veo|lyria|dall-e|moderation|realtime|transcri|-live|guard|sora|babbage|davinci|-search|computer-use|robotics|aqa", RegexOptions.IgnoreCase)).Distinct().ToList();
         string? First(string like) => ids.FirstOrDefault(i => Regex.IsMatch(i, like, RegexOptions.IgnoreCase));
-        return (ids, provider switch { "gemini" => First("^gemini-flash-lite-latest$") ?? First("flash-lite") ?? First("flash"), "openai" => First(@"^gpt-[\d.]+-mini$") ?? First(@"^gpt-\d"), "anthropic" => First("sonnet") ?? First("claude"), "openrouter" => First(":free$"), "groq" => First("gpt-oss-120b") ?? First("llama.*70b"), _ => null } ?? ids.FirstOrDefault());
+        return (ids, provider switch { "gemini" => First("^gemini-3\\.1-flash-lite$") ?? First("^gemini-flash-lite-latest$") ?? First("flash-lite") ?? First("flash"), "openai" => First(@"^gpt-[\d.]+-mini$") ?? First(@"^gpt-\d"), "anthropic" => First("sonnet") ?? First("claude"), "openrouter" => First("nemotron.*reasoning.*:free$") ?? First("nemotron-3\\.5-super-vl:free$") ?? First("flint-latest:free$") ?? First(":free$"), "groq" => First("gpt-oss-120b") ?? First("llama.*70b"), _ => null } ?? ids.FirstOrDefault());
     }
 
     /// <summary>One real question to the chosen model, with a tool, because a model that can't use tools can't do anything here.</summary>
