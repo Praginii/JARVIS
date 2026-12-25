@@ -345,8 +345,7 @@ public sealed partial class SelfLearner(Kernel k)
             _lastReflectedTurn = lastId;
             Interlocked.Exchange(ref _sinceReflect, 0);
             SyncMemoryFile();
-            if (fails.Count >= 3)
-                try { await k.Skills.SelfImproveFromLogsAsync(force: false, c: c); } catch (Exception e) { Log.Info("self-improve skipped: " + e.Message); }
+            // Verified task recipes are now saved by PcOperator when real workflows succeed (no noisy error-log skill spam).
             Log.Info($"self-learn distilled {factsAdded} facts, {notesAdded} app notes (up to turn {lastId})");
             return (factsAdded, notesAdded);
         }

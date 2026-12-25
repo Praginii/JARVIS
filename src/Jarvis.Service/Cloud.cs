@@ -87,8 +87,12 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
             }
             else if (cur.Id == "openrouter")
             {
-                candidates = new[] { primary, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3.5-lightning:free", "~recursive/flint-latest:free" }
-                    .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                bool hasImage = messages.ToJsonString().Contains("\"image_url\"", StringComparison.Ordinal);
+                candidates = hasImage
+                    ? new[] { "nvidia/nemotron-3.5-super-vl:free", primary, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free" }
+                        .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                    : new[] { primary, "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "nvidia/nemotron-3.5-super-vl:free", "nvidia/nemotron-3.5-lightning:free", "~recursive/flint-latest:free" }
+                        .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             }
             else candidates = [primary];
 
