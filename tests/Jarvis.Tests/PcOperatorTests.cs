@@ -17,11 +17,16 @@ public sealed class PcOperatorTests : IDisposable
     [Fact]
     public void ParseStep_handles_fenced_and_plain_json()
     {
-        var s = PcOperator.ParseStep("```json\n{\"thought\":\"I see Paint\",\"verify_prev\":\"first\",\"action\":\"drag_at\",\"x1\":300,\"y1\":350,\"x2\":650,\"y2\":550}\n```");
+        var s = PcOperator.ParseStep("```json\n{\"thought\":\"I see Paint\",\"verify_prev\":\"first\",\"action\":\"drag_at\",\"button\":\"left\",\"x1\":300,\"y1\":350,\"x2\":650,\"y2\":550}\n```");
         Assert.Equal("drag_at", s.Action);
         Assert.Equal(300, s.X1);
         Assert.Equal(550, s.Y2);
         Assert.Equal("first", s.VerifyPrev);
+
+        var dbl = PcOperator.ParseStep("{\"thought\":\"Open folder icon\",\"verify_prev\":\"first\",\"action\":\"double_click_at\",\"button\":\"double\",\"x\":38,\"y\":25,\"x1\":0,\"y1\":0,\"x2\":0,\"y2\":0}");
+        Assert.Equal("double_click_at", dbl.Action);
+        Assert.Equal("double", dbl.Button);
+        Assert.Equal(38, dbl.X);
     }
 
     [Fact]

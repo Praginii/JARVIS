@@ -61,7 +61,7 @@ public sealed class PcOperator(Kernel k)
             "verify_prev": { "type": "string", "enum": ["first", "ok", "wrong"], "description": "Did the previous action produce the exact visible result intended?" },
             "action": {
               "type": "string",
-              "enum": ["press_uia", "click_at", "drag_at", "scroll_at", "type_text", "hotkey", "app_open", "page_open", "file_write", "file_mkdir", "file_trash", "terminal_run", "zoom", "wait", "done", "fail"]
+              "enum": ["press_uia", "click_at", "double_click_at", "drag_at", "scroll_at", "type_text", "hotkey", "app_open", "page_open", "file_open", "file_write", "file_edit", "file_mkdir", "file_trash", "terminal_run", "zoom", "wait", "done", "fail"]
             },
             "app": { "type": "string" },
             "url": { "type": "string" },
@@ -85,7 +85,7 @@ public sealed class PcOperator(Kernel k)
             "ms": { "type": "integer" },
             "summary": { "type": "string" }
           },
-          "required": ["thought", "verify_prev", "action", "x", "y", "x1", "y1", "x2", "y2"]
+          "required": ["thought", "verify_prev", "action", "button", "x", "y", "x1", "y1", "x2", "y2"]
         }
         """)!;
 
@@ -191,7 +191,7 @@ public sealed class PcOperator(Kernel k)
             // 1. Capture real screen state (grid or requested zoom crop + UIA labels).
             var cap = capture != null
                 ? await capture(pendingZoom, c)
-                : await DefaultCaptureAsync(pendingZoom, c);
+                : await DefaultCaptureAsync(pendingZoom, goal, c);
             pendingZoom = null;
             if (cap.Handle != 0) run.MarkVision(cap.Handle);
 
@@ -206,10 +206,10 @@ public sealed class PcOperator(Kernel k)
                 - If `verify_prev` is "wrong", self-correct immediately (e.g. `ctrl+z`, re-select the right tool or contrasting color, `zoom` in, click strictly inside the target).
                 - NEVER emit `done` until the CURRENT screenshot visibly confirms the ENTIRE goal is finished!
                 - Tool priority:
-                  1) Direct tools when exact: `file_write` (code/html/text), `file_mkdir`, `file_trash`, `terminal_run` (PowerShell/CMD, `elevated=true` for Admin UAC), `page_open`, `app_open`.
+                  1) Direct tools when exact: `file_open` (open folders/files like Desktop/GPS/Praveen Verma instantly!), `file_write` (new code/html/text), `file_edit` (surgical replacement in existing file), `file_mkdir`, `file_trash`, `terminal_run` (PowerShell/CMD, `elevated=true` for Admin UAC), `page_open`, `app_open`.
                   2) `press_uia` (`number` or `label`) for named buttons, ribbon tools, menus, icons, colors (0 px error).
-                  3) `zoom` (`x1,y1,x2,y2`) when a target is tiny or unclear.
-                  4) `click_at`, `drag_at`, `scroll_at` using the yellow 0..1000 grid coordinates.
+                  3) `zoom` (`x1,y1,x2,y2`) when a target is tiny or unclear (e.g. desktop icons, Paint swatches).
+                  4) `double_click_at` to OPEN Desktop icons/folders (NEVER single `click_at` repeatedly!), `click_at` to select/focus, `drag_at` to draw/select ranges, `scroll_at` to scroll using the yellow 0..1000 grid coordinates.
                   5) `type_text` ONLY after the target field or Paint text box is visibly open & focused!
                   6) `hotkey` for shortcuts (`ctrl+z`, `ctrl+s`, `k`, `j`, `l`, `enter`, `esc`). Never use `win+*` or `ctrl+alt`.
                 - For MS Paint specifically: pick shape/Text tool -> pick HIGH-CONTRAST color -> drag box/shape -> verify -> fill strictly INSIDE center (never border!) -> type text ONCE -> verify on screenshot.
@@ -357,14 +357,18 @@ public sealed class PcOperator(Kernel k)
         return new(false, "max_steps", $"Reached {maxSteps} steps without visual confirmation. Last action: {trail.LastOrDefault() ?? "none"}", maxSteps, trail);
     }
 
-    async Task<(byte[]? Jpeg, string UiaSummary, string ActiveApp, nint Handle)> DefaultCaptureAsync(PcStep? zoom, CancellationToken c)
+    async Task<(byte[]? Jpeg, string UiaSummary, string ActiveApp, nint Handle)> DefaultCaptureAsync(PcStep? zoom, string goal, CancellationToken c)
     {
         var win = Desk.Working();
         var handle = win?.Handle ?? 0;
         var appName = win == null ? "desktop" : (Desk.Name(win) is { Length: > 0 } nm ? nm : win.Title);
+        bool fineDesktop = appName.Contains("desktop", StringComparison.OrdinalIgnoreCase)
+            || appName.Contains("explorer", StringComparison.OrdinalIgnoreCase)
+            || goal.Contains("icon", StringComparison.OrdinalIgnoreCase)
+            || goal.Contains("आइकन", StringComparison.OrdinalIgnoreCase);
         var jpeg = zoom != null
             ? await Ocr.CaptureZoomJpeg(zoom.X1 ?? 0, zoom.Y1 ?? 0, zoom.X2 ?? 1000, zoom.Y2 ?? 1000, 1024, 0.78, c)
-            : await Ocr.CaptureGridJpeg(1024, 0.70, c);
+            : await Ocr.CaptureGridJpeg(1024, 0.74, c, fineDesktop ? 25 : 50);
         var uia = "";
         if (handle != 0)
         {
@@ -388,13 +392,16 @@ public sealed class PcOperator(Kernel k)
                 ? await tools["press"].Run(Json.Element(new { number = num, name = s.Label ?? "" }), c)
                 : await tools["press"].Run(Json.Element(new { name = s.Label ?? "" }), c),
             "click_at" => await tools["click_at"].Run(Json.Element(new { x = s.X ?? 500, y = s.Y ?? 500, button = s.Button ?? "left" }), c),
+            "double_click_at" => await tools["click_at"].Run(Json.Element(new { x = s.X ?? 500, y = s.Y ?? 500, button = "double" }), c),
             "drag_at" => await tools["drag_at"].Run(Json.Element(new { x1 = s.X1 ?? 0, y1 = s.Y1 ?? 0, x2 = s.X2 ?? 500, y2 = s.Y2 ?? 500, button = s.Button ?? "left" }), c),
             "scroll_at" => await tools["scroll_at"].Run(Json.Element(new { x = s.X ?? 500, y = s.Y ?? 500, notches = s.Notches ?? 5 }), c),
             "type_text" => await tools["type_text"].Run(Json.Element(new { text = s.Text ?? "" }), c),
             "hotkey" => await tools["hotkey"].Run(Json.Element(new { keys = s.Keys ?? "" }), c),
             "app_open" => await tools["app_open"].Run(Json.Element(new { app = s.App ?? "" }), c),
             "page_open" => await tools["page_open"].Run(Json.Element(new { url = s.Url ?? "" }), c),
+            "file_open" => await tools["file_open"].Run(Json.Element(new { path = s.Path ?? s.Label ?? "" }), c),
             "file_write" => await tools["file_write"].Run(Json.Element(new { path = s.Path ?? "", content = s.Content ?? "" }), c),
+            "file_edit" => await tools["file_edit"].Run(Json.Element(new { path = s.Path ?? "", old_text = s.Label ?? "", new_text = s.Content ?? s.Text ?? "" }), c),
             "file_mkdir" => await tools["file_mkdir"].Run(Json.Element(new { path = s.Path ?? "" }), c),
             "file_trash" => await tools["file_trash"].Run(Json.Element(new { path = s.Path ?? "" }), c),
             "terminal_run" => await tools["terminal_run"].Run(Json.Element(new { command = s.Command ?? "", shell = s.Shell ?? "powershell", elevated = s.Elevated }), c),
@@ -406,13 +413,16 @@ public sealed class PcOperator(Kernel k)
     {
         "press_uia" => s.Label is { Length: > 0 } l ? $"Press “{l}”" : $"Press [{s.Number}]",
         "click_at" => $"Click ({s.X},{s.Y})",
+        "double_click_at" => $"Double-click ({s.X},{s.Y})",
         "drag_at" => $"Drag ({s.X1},{s.Y1})→({s.X2},{s.Y2})",
         "scroll_at" => $"Scroll ({s.X},{s.Y})",
         "type_text" => $"Type “{((s.Text ?? "").Length > 28 ? s.Text![..26] + "…" : s.Text)}”",
         "hotkey" => $"Keys {s.Keys}",
         "app_open" => $"Open {s.App}",
         "page_open" => $"Open URL",
+        "file_open" => $"Open {System.IO.Path.GetFileName(s.Path ?? s.Label ?? "file")}",
         "file_write" => $"Write {System.IO.Path.GetFileName(s.Path ?? "file")}",
+        "file_edit" => $"Edit {System.IO.Path.GetFileName(s.Path ?? "file")}",
         "file_mkdir" => $"Create folder",
         "file_trash" => $"Trash {System.IO.Path.GetFileName(s.Path ?? "file")}",
         "terminal_run" => $"Run {(s.Elevated ? "Admin " : "")}{s.Shell ?? "powershell"}",
