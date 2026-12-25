@@ -86,9 +86,14 @@ public sealed class SkillWorkshopTests : IDisposable
         Assert.True(Assistant.IsBareDecline("मत करो"));
         Assert.False(Assistant.IsBareApproval("ठीक नहीं है"));
 
-        // Hindi idiomatic "इधर-उधर मत" and advertisement/skip words
+        // Hindi idiomatic "इधर-उधर मत", "अप्रूवल मत मांगना", and advertisement/skip words
         Assert.True(Jarvis.Core.Mind.Onscreen.Wanted("जो काम किया है, उसको पूरा करो, इधर-उधर मत—"));
         Assert.True(Jarvis.Core.Mind.Onscreen.Wanted("लोरी में तो एडवर्टाइजमेंट चल रहा है"));
+        Assert.True(Jarvis.Core.Mind.Onscreen.Wanted("और अप्रूवल मत मांगना। अप्रूवल पहले से दे रहा हूँ।"));
+        Assert.True(Jarvis.Core.Mind.Onscreen.Wanted("रेक्टेंगल के अंदर भरना है। बॉर्डर में नहीं।"));
+        Assert.True(Assistant.IsBareApproval("हां, ठीक है, स्वीकार है।"));
+        Assert.True(Assistant.IsBareApproval("स्वीकार है"));
+        Assert.Contains("HIGH-CONTRAST", AppNotes.For(k.Settings, "mspaint") ?? "");
 
         // Reassurance phrases should not trigger false-positive "voice claimed without acting"
         Assert.False(Assistant.Claims("मैं अपने सिस्टम को और बेहतर बना रहा हूँ ताकि हर परिणाम की पुष्टि हो सके।"));

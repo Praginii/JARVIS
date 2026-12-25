@@ -30,7 +30,7 @@ public sealed partial class Assistant(Kernel k)
     public static bool IsBareApproval(string text)
     {
         var t = (text ?? "").Trim().TrimEnd('.', '!', '।', ',').ToLowerInvariant();
-        return Regex.IsMatch(t, @"^(yes|yeah|yep|ok|okay|sure|allow|approve|yes please|yes sir|go ahead|do it|haan|ha|ji|haan ji|haan sir|haan kar do|kar do|kar dijiye|theek|theek hai|thik hai|ओके|ओक|ठीक|ठीक है|हाँ|हां|हाँ जी|हां जी|हाँ सर|हाँ कर दो|हां कर दो|जी|कर दो|कर दीजिए)$");
+        return Regex.IsMatch(t, @"^(yes|yeah|yep|ok|okay|sure|allow|approve|accepted|yes please|yes sir|go ahead|do it|haan|ha|ji|haan ji|haan sir|haan kar do|kar do|kar dijiye|theek|theek hai|thik hai|sweekar|sweekar hai|approval de diya|ओके|ओक|ठीक|ठीक है|हाँ|हां|हाँ जी|हां जी|हाँ सर|हाँ कर दो|हां कर दो|हाँ,? ठीक है|हां,? ठीक है|हाँ,? ठीक है,? स्वीकार है|हां,? ठीक है,? स्वीकार है|स्वीकार|स्वीकार है|अप्रूवल दे दिया|अप्रूवल दे दिया है|जी|कर दो|कर दीजिए)$");
     }
 
     /// <summary>Matches short standalone owner declines ("no", "cancel", "मत करो", etc.) only while an approval is pending.</summary>
@@ -470,10 +470,10 @@ public sealed class Run
     /// <summary>What the owner themself typed or said for this request. Only code reads it, to see whether a press was really asked for.</summary>
     public string Words = "";
     readonly Lock _gate = new(); readonly List<(DateTime At, string Text)> _past = [];
-    /// <summary>The turn is over, but its words still count for a moment: a tool often starts just after it, and "yes, do it" belongs to the sentence before.</summary>
-    public void Turn() { lock (_gate) { if (Words.Length > 0) _past.Add((DateTime.UtcNow, Words)); Words = ""; _past.RemoveAll(p => DateTime.UtcNow - p.At > TimeSpan.FromSeconds(45)); } }
-    /// <summary>What the owner said now and in the last three quarters of a minute.</summary>
-    public string Recent { get { lock (_gate) return string.Join(" . ", _past.Where(p => DateTime.UtcNow - p.At < TimeSpan.FromSeconds(45)).Select(p => p.Text).Append(Words)); } }
+    /// <summary>The turn is over, but its words still count for a moment: a tool often starts just after it, and multi-step flows (like Paint) span ~2 minutes.</summary>
+    public void Turn() { lock (_gate) { if (Words.Length > 0) _past.Add((DateTime.UtcNow, Words)); Words = ""; _past.RemoveAll(p => DateTime.UtcNow - p.At > TimeSpan.FromSeconds(120)); } }
+    /// <summary>What the owner said now and in the last two minutes.</summary>
+    public string Recent { get { lock (_gate) return string.Join(" . ", _past.Where(p => DateTime.UtcNow - p.At < TimeSpan.FromSeconds(120)).Select(p => p.Text).Append(Words)); } }
     /// <summary>The window this request is about: the one just opened, or the one last looked at.</summary>
     public nint Window; public DateTime WindowAt;
     public void On(nint h) { Window = h; WindowAt = DateTime.UtcNow; }
@@ -495,7 +495,7 @@ public sealed class Run
         return Interlocked.CompareExchange(ref LastPointerActionTick, now, prev) == prev;
     }
     /// <summary>Something other than the window in front was read, such as a page or a mail, so nothing may be pressed on the strength of it.</summary>
-    public bool Foreign; public int Presses;
+    public bool Foreign; public bool SawOutsideContent; public int Presses;
     public bool Tainted, Private; public int Verified, Failed; public string? Why; readonly HashSet<string> _given = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Remembers addresses that appeared word for word in the request or in a source.</summary>
     public void Seen(string text) { foreach (System.Text.RegularExpressions.Match m in Regex.Matches(text, @"https?://[^\s""'<>|\])]+")) _given.Add(m.Value.TrimEnd('.', ',', ';')); }

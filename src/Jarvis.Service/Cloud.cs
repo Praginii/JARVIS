@@ -28,7 +28,7 @@ public sealed record Provider(string Id, string Name, string Base, string KeyPag
 /// <summary>The online AI the owner chose, used only with their key and only while they allow cloud thinking.</summary>
 public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) : IMind
 {
-    readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(45) }; DateTime _rest; readonly HashSet<string> _without = [];
+    readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(45) }; DateTime _rest; readonly HashSet<string> _without = []; readonly Dictionary<string, DateTime> _modelRest = [];
     public string? LastError { get; private set; }
     public Provider Chosen => Provider.Of(settings.Get("cloud.provider", "gemini")) ?? Provider.All[0];
     public string Id => Chosen.Id;
@@ -78,10 +78,11 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
             string[] candidates;
             if (cur.Id == "gemini")
             {
+                // Live benchmark (2026-12-25): gemini-3.1-flash-lite is consistently fast (1.2-1.8s) with reasoning_effort=high; gemini-3-flash-preview intermittently 503s.
                 candidates = deep
-                    ? new[] { "gemini-3-flash-preview", "gemini-3.5-flash-lite", primary, "gemini-3.1-flash-lite", "gemini-flash-lite-latest" }
+                    ? new[] { primary, "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3-flash-preview" }
                         .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
-                    : new[] { primary, "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash-lite", "gemini-3-flash-preview" }
+                    : new[] { primary, "gemini-3.1-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash-lite" }
                         .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             }
             else if (cur.Id == "openrouter")
@@ -90,6 +91,10 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
                     .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             }
             else candidates = [primary];
+
+            // Skip models that just returned 429/503 within the last 2 minutes (unless every candidate is resting).
+            var warm = candidates.Where(m => { lock (_modelRest) return !_modelRest.TryGetValue($"{cur.Id}/{m}", out var until) || DateTime.UtcNow > until; }).ToArray();
+            if (warm.Length > 0) candidates = warm;
 
             for (int idx = 0; idx < candidates.Length; idx++)
             {
@@ -104,6 +109,7 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
                 }
                 catch (HttpRequestException e) when (hasNext && (e.Message.Contains("(503)") || e.Message.Contains("(500)") || e.Message.Contains("(504)") || e.Message.Contains("(429)") || e.Message.Contains("limit") || e.Message.Contains("doesn't know that model") || e.Message.Contains("refused the key")))
                 {
+                    lock (_modelRest) _modelRest[$"{cur.Id}/{candidates[idx]}"] = DateTime.UtcNow.AddMinutes(2);
                     last = e;
                     var nextLabel = idx < candidates.Length - 1 ? candidates[idx + 1] : $"{queue[pIdx + 1].Id} ({Model(queue[pIdx + 1])})";
                     Log.Info($"{cur.Id} {candidates[idx]} busy/limited, falling back to {nextLabel}");

@@ -11,15 +11,15 @@ namespace Jarvis.Service;
 public static partial class AppNotes
 {
     const string Prefix = "appnote:";
-    const int MaxChars = 220;
+    const int MaxChars = 400;
 
     [GeneratedRegex(@"`{3,}|~{3,}|<\|[^|<>]*\|>|</?\s*(?:system|user|assistant|developer|instructions?|tool)\b[^>]*>|\[/?INST\]|<<\s*/?\s*SYS\s*>>|[-=_*]{3,}", RegexOptions.IgnoreCase)]
     private static partial Regex Markers();
 
     static readonly Dictionary<string, string> Defaults = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["mspaint"] = "For ribbon tools (Rectangle, Oval, Select, Brushes, colors), ALWAYS call screen_look then press(number) — never guess click_at on the ribbon. For drawing on the canvas, call vision_grid or vision_zoom first, then drag_at(x1,y1,x2,y2).",
-        ["paint"] = "For ribbon tools (Rectangle, Oval, Select, Brushes, colors), ALWAYS call screen_look then press(number) — never guess click_at on the ribbon. For drawing on the canvas, call vision_grid or vision_zoom first, then drag_at(x1,y1,x2,y2).",
+        ["mspaint"] = "Ribbon tools (Rectangle, Oval, Text, Fill with color, Brushes, Colors): ALWAYS call screen_look then press(number) — wait for each tool call to finish, NEVER emit press(color) and drag_at in parallel! To fill a shape: press Fill with color, pick color, click strictly INSIDE center (never border). To write text: press Text, pick a HIGH-CONTRAST color (e.g. Black on yellow/white), ONE drag_at inside the shape to open the text box, then type_text ONCE and check the screen.",
+        ["paint"] = "Ribbon tools (Rectangle, Oval, Text, Fill with color, Brushes, Colors): ALWAYS call screen_look then press(number) — wait for each tool call to finish, NEVER emit press(color) and drag_at in parallel! To fill a shape: press Fill with color, pick color, click strictly INSIDE center (never border). To write text: press Text, pick a HIGH-CONTRAST color (e.g. Black on yellow/white), ONE drag_at inside the shape to open the text box, then type_text ONCE and check the screen.",
         ["chrome"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",
         ["msedge"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",
         ["firefox"] = "Open websites with page_open. On YouTube/video players use hotkey instead of clicking the thin progress bar: k=play/pause, j=-10s, l=+10s, 0..9=0%..90% (5=50%), f=fullscreen. IMPORTANT: m toggles MUTE — NEVER press m to lower volume! For YouTube player volume, focus the video and press down/up arrows.",

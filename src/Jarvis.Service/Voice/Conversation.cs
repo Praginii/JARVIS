@@ -294,7 +294,7 @@ public sealed class Conversation : IVoice, IDisposable
 
     // ------------------------------------------------------------ Gemini Live
 
-    static readonly HashSet<string> LiveExcluded = ["bg_action", "browser_cdp", "ai_cli_status", "app_note_list", "app_note_set", "agent_team", "agent_note", "skill_delete", "skill_create", "macro_save", "macro_run", "macro_list", "macro_forget", "automation_list", "automation_set", "clipboard_read", "clipboard_write", "fast_paste", "pc_batch", "mouse_action"];
+    static readonly HashSet<string> LiveExcluded = ["bg_action", "browser_cdp", "ai_cli_status", "app_note_list", "app_note_set", "skill_delete", "skill_create", "macro_save", "macro_run", "macro_list", "macro_forget", "automation_list", "automation_set", "clipboard_read", "clipboard_write", "fast_paste", "pc_batch", "mouse_action"];
 
     async Task Live()
     {
@@ -310,7 +310,7 @@ public sealed class Conversation : IVoice, IDisposable
                 var byName = tools.ToDictionary(t => t.Name); l.Run = async (n, a, c) => { _calling = true; if (_eye) return "JARVIS has already done this itself. Say nothing."; if (!byName.TryGetValue(n, out var t)) return "There is no such tool."; if (Tools.Acts(n) || n == "jarvis") for (int i = 0; i < 12 && _heard.Length == 0 && _asked && _run.Recent.Length < 4; i++) await Task.Delay(100, c); Agreed(); if (_yes is { } done && Tools.Acts(n)) return $"The owner said yes and JARVIS has already carried it out, so do not do it again: {(await done).Text} Tell them briefly."; k.Core("open", Tools.Doing(n)); try { return await t.Run(a, c); } finally { k.Core("close"); } };
                 l.Audio += s => { Settle(); if (_eye) return; if (_replying == false) { _replying = true; if (_heardAt != default) Took("first-sound", (DateTime.UtcNow - _heardAt).TotalMilliseconds); Set(Talk.Speaking); Reached(_out.Queued); } _out.Play(s); };
                 l.Interrupted += () => { Pause(); _out.Cut(); _replying = false; _said = ""; Set(Talk.Listening); };
-                l.Heard += t => { lock (_text) { if (_heard.Length == 0) { if (_tour != null && !_calling && t.Trim().Length > 1) Pause(); _yes = null; _run.Foreign = false; _run.Presses = 0; _acts = _run.Verified + _run.Failed; ask = null; _checked = false; } _heardAt = DateTime.UtcNow; _heard += t; _run.Words = _heard; } _run.Seen(t); var n = Interlocked.Increment(ref _piece); _ = Task.Delay(450).ContinueWith(_ => { if (n == Volatile.Read(ref _piece)) Settle(); }, TaskScheduler.Default); k.Pipe.Broadcast("caption", new { who = "owner", text = _heard, more = false }); };
+                l.Heard += t => { lock (_text) { if (_heard.Length == 0) { if (_tour != null && !_calling && t.Trim().Length > 1) Pause(); _yes = null; _run.Foreign = false; if (!_run.SawOutsideContent) _run.Tainted = false; _run.Presses = 0; _acts = _run.Verified + _run.Failed; ask = null; _checked = false; } _heardAt = DateTime.UtcNow; _heard += t; _run.Words = _heard; } _run.Seen(t); var n = Interlocked.Increment(ref _piece); _ = Task.Delay(450).ContinueWith(_ => { if (n == Volatile.Read(ref _piece)) Settle(); }, TaskScheduler.Default); k.Pipe.Broadcast("caption", new { who = "owner", text = _heard, more = false }); };
                 l.Said += t => { Settle(); if (_eye) return; lock (_text) _said += t; k.Pipe.Broadcast("caption", new { who = "jarvis", text = _said, more = false }); };
                 l.TurnDone += () =>
                 {

@@ -219,11 +219,12 @@ public sealed class AgentHub : IDisposable
                 if (_inbox.TryGetValue(job.Id, out var q))
                     while (q.TryDequeue(out var msg)) notes.Add(("user", "[Note from owner]: " + msg));
 
+                var useDeep = job.Role is "researcher" or "planner" or "analyst" or "coder";
                 var thought = await k.Cortex.Think(
                     sys,
                     notes,
                     tools,
-                    deep: false,
+                    deep: useDeep,
                     privateOnly: run.Private,
                     step: name =>
                     {
