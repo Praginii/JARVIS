@@ -7,9 +7,10 @@ using Jarvis.Core;
 namespace Jarvis.Service;
 
 /// <summary>
-/// Optional CLI-backed AI provider adapters (pattern adapted from Anil-matcha/open-skydive, MIT License).
-/// Lets the user reuse an already signed-in Claude Code (<c>claude</c>) or Codex (<c>codex</c>) CLI subscription
-/// without reading credentials or passing API keys. Runs with tools disabled via stdin/stdout.
+/// Optional CLI-backed AI provider adapters (pattern adapted from Anil-matcha/open-skydive, MIT License,
+/// plus open-source coding-agent CLIs from github.com/topics/coding-agents: opencode, aider, gemini).
+/// Lets the user reuse an already signed-in CLI coding agent (<c>claude</c>, <c>codex</c>, <c>opencode</c>, <c>aider</c>, <c>gemini</c>)
+/// without reading credentials or passing API keys. Runs non-interactively via stdin/stdout.
 /// </summary>
 public static class CliAi
 {
@@ -30,8 +31,12 @@ public static class CliAi
 
     public static object Status() => new
     {
+        supported = new[] { "claude", "codex", "opencode", "aider", "gemini" },
         claude = FindExe("claude"),
         codex = FindExe("codex"),
+        opencode = FindExe("opencode"),
+        aider = FindExe("aider"),
+        gemini = FindExe("gemini"),
     };
 
     public static async Task<string> Ask(string tool, string prompt, CancellationToken c = default)
@@ -66,6 +71,22 @@ public static class CliAi
         else if (tool == "codex")
         {
             psi.ArgumentList.Add("exec");
+            psi.ArgumentList.Add("-");
+        }
+        else if (tool == "opencode")
+        {
+            psi.ArgumentList.Add("run");
+        }
+        else if (tool == "aider")
+        {
+            psi.ArgumentList.Add("--no-auto-commits");
+            psi.ArgumentList.Add("--yes");
+            psi.ArgumentList.Add("--message-file");
+            psi.ArgumentList.Add("-");
+        }
+        else if (tool == "gemini")
+        {
+            psi.ArgumentList.Add("-p");
             psi.ArgumentList.Add("-");
         }
 

@@ -45,7 +45,7 @@ public static class Tools
     public static string Doing(string tool) => tool switch
     {
         "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "pc_task" => "Planning & operating PC visually", "camera_start" => "Starting live camera vision", "camera_stop" => "Stopping camera", "camera_look" => "Looking through camera", "face_register" => "Enrolling face locally", "face_list" => "Listing known faces", "face_forget" => "Removing saved face", "screen_look" => "Looking at the screen", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
-        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "terminal_run" => "Running terminal command", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
+        "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_list" => "Listing folder files", "code_search" => "Searching code", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_edit" => "Editing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "terminal_run" => "Running terminal command", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
     /// <summary>Tools that do something to a window, so they are judged by what the owner said.</summary>
@@ -360,7 +360,7 @@ public static class Tools
                 var sel = Need(e, "selector");
                 return await Act("input.act", new { browser = "cdp", op, selector = sel }, $"Browser {op} on {sel}", async t => { var r = await BrowserCdp.Run(op, port, null, sel, e.Str("text"), e.Str("tabId"), t); return new(!r.StartsWith("NOT_FOUND") && !r.StartsWith("CDP browser"), r, r.StartsWith("CLICKED") || r == "FILLED"); }, c);
             }),
-            new("ai_cli_status", "Check whether signed-in Claude Code (claude) or Codex (codex) CLIs are installed for API-key-free usage.", Obj(new { }), (_, _) =>
+            new("ai_cli_status", "Check whether signed-in coding-agent CLIs (claude, codex, opencode, aider, gemini) are installed for API-key-free usage.", Obj(new { }), (_, _) =>
                 Task.FromResult(Json.Write(CliAi.Status()))),
             new("agent_spawn", "Launch an autonomous background sub-agent (OpenClaw-style sessions_spawn) that completes a multi-step research, planning, coding, or analysis task without blocking voice or touching the mouse. Saves a Markdown report to agents/<id>.md.", Obj(new { goal = S("clear multi-step goal"), role = new { type = "string", @enum = new[] { "worker", "researcher", "planner", "analyst", "coder" } }, max_steps = new { type = "integer", description = "1..10 (default 8)" } }, "goal"), (e, _) =>
             {
@@ -507,6 +507,117 @@ public static class Tools
                     return Task.FromResult("I don't read private secret/key/database files directly.");
                 var txt = File.ReadAllText(full, System.Text.Encoding.UTF8);
                 return Task.FromResult(Wrap("a file", txt.Length > 6000 ? txt[..6000] + "\n... (truncated)" : txt));
+            }),
+            new("file_edit", "Make a precise surgical edit to an existing text or code file by replacing old_text with new_text (Cline/OpenCode-style, much safer and faster than rewriting the whole file via file_write). Requires old_text to match exactly once unless replace_all=true. Goes through Guardian.", Obj(new { path = S("relative to user profile like 'Desktop/app.py' or full path"), old_text = S("exact existing text to find"), new_text = S("replacement text"), replace_all = new { type = "boolean", description = "true to replace all occurrences (default false)" } }, "path", "old_text", "new_text"), async (e, c) =>
+            {
+                var full = ResolveUserPath(Need(e, "path"));
+                if (!InSafeUserRoot(full) && !Files.Roots(k).Any(r => full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(r)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                    return "NOT DONE. I only edit files in the owner's own folders.";
+                if (!File.Exists(full)) return $"NOT DONE. File not found: {full}";
+                if (System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(full), @"\.(bin|key|pem|pfx|env|db)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    return "NOT DONE. I don't edit private secret/key/database files.";
+                var oldText = e.Str("old_text") ?? "";
+                var newText = e.Str("new_text") ?? "";
+                var replaceAll = e.Bool("replace_all") == true;
+                if (oldText.Length == 0) return "NOT DONE. old_text cannot be empty.";
+                var content = await File.ReadAllTextAsync(full, System.Text.Encoding.UTF8, c);
+                int count = 0, idx = 0;
+                while ((idx = content.IndexOf(oldText, idx, StringComparison.Ordinal)) >= 0) { count++; idx += oldText.Length; }
+                if (count == 0) return $"NOT DONE. old_text was not found in `{full}`. Call file_read first to copy the exact lines.";
+                if (count > 1 && !replaceAll) return $"NOT DONE. old_text matched {count} times in `{full}`. Include more surrounding lines to make it unique, or set replace_all=true.";
+                var updated = replaceAll ? content.Replace(oldText, newText, StringComparison.Ordinal) : ReplaceFirst(content, oldText, newText);
+                return await Act("files.write", new { op = "edit", path = full, replacements = count, bytes = updated.Length }, $"Edit “{Path.GetFileName(full)}” ({count} change{(count == 1 ? "" : "s")})", async _ =>
+                {
+                    await File.WriteAllTextAsync(full, updated, System.Text.Encoding.UTF8, c);
+                    var verified = await File.ReadAllTextAsync(full, System.Text.Encoding.UTF8, c);
+                    var ok = verified.Length == updated.Length && (newText.Length == 0 || verified.Contains(newText, StringComparison.Ordinal));
+                    return new Outcome(ok, ok ? $"Edited `{full}` ({count} replacement{(count == 1 ? "" : "s")}, {updated.Length} chars)." : "Edit write failed verification.", ok, new { path = full, replacements = count });
+                }, c);
+                static string ReplaceFirst(string src, string find, string rep) { var at = src.IndexOf(find, StringComparison.Ordinal); return at < 0 ? src : string.Concat(src.AsSpan(0, at), rep, src.AsSpan(at + find.Length)); }
+            }),
+            new("file_list", "List files and folders inside a project or user directory (skips .git, bin, obj, node_modules, __pycache__) so coding agents can inspect structure quickly.", Obj(new { path = S("folder path like 'Desktop/my-app' or full path"), depth = new { type = "integer", description = "1..3 (default 2)" } }, "path"), (e, _) =>
+            {
+                var root = ResolveUserPath(Need(e, "path"));
+                if (!InSafeUserRoot(root) && !Files.Roots(k).Any(r => root.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(r)), StringComparison.OrdinalIgnoreCase)))
+                    return Task.FromResult("I only list folders inside the owner's own folders.");
+                if (!Directory.Exists(root)) return Task.FromResult($"Folder not found: {root}");
+                var maxDepth = (int)Math.Clamp(e.Num("depth") ?? 2, 1, 3);
+                var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".git", "bin", "obj", "node_modules", "__pycache__", ".venv", "venv", "dist" };
+                var lines = new List<string>();
+                void Walk(string dir, int d)
+                {
+                    if (d > maxDepth || lines.Count >= 200) return;
+                    foreach (var sub in Directory.EnumerateDirectories(dir).OrderBy(x => x))
+                    {
+                        var name = Path.GetFileName(sub);
+                        if (skip.Contains(name)) continue;
+                        if (lines.Count >= 200) return;
+                        lines.Add($"{new string(' ', (d - 1) * 2)}{name}/");
+                        Walk(sub, d + 1);
+                    }
+                    foreach (var f in Directory.EnumerateFiles(dir).OrderBy(x => x))
+                    {
+                        if (lines.Count >= 200) return;
+                        var fi = new FileInfo(f);
+                        lines.Add($"{new string(' ', (d - 1) * 2)}{fi.Name} ({fi.Length} B)");
+                    }
+                }
+                Walk(root, 1);
+                return Task.FromResult(lines.Count == 0 ? "(empty folder)" : $"[{root}]\n{string.Join("\n", lines)}");
+            }),
+            new("code_search", "Search text or regex inside files in a user/project folder (returns up to 60 file:line: snippet matches; skips binaries, .git, bin, obj, node_modules, and secret files).", Obj(new { path = S("folder path like 'Desktop/my-app'"), pattern = S("text or regex to find"), regex = new { type = "boolean", description = "true for regex search (default false)" } }, "path", "pattern"), (e, _) =>
+            {
+                var root = ResolveUserPath(Need(e, "path"));
+                if (!InSafeUserRoot(root) && !Files.Roots(k).Any(r => root.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(r)), StringComparison.OrdinalIgnoreCase)))
+                    return Task.FromResult("I only search folders inside the owner's own folders.");
+                if (!Directory.Exists(root)) return Task.FromResult($"Folder not found: {root}");
+                var pattern = Need(e, "pattern");
+                var useRegex = e.Bool("regex") == true;
+                System.Text.RegularExpressions.Regex? rx = null;
+                if (useRegex)
+                {
+                    try { rx = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(200)); }
+                    catch (ArgumentException ex) { return Task.FromResult("Invalid regex: " + ex.Message); }
+                }
+                var skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".git", "bin", "obj", "node_modules", "__pycache__", ".venv", "venv", "dist" };
+                var textExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cs", ".py", ".js", ".ts", ".jsx", ".tsx", ".html", ".htm", ".css", ".json", ".md", ".txt", ".xml", ".yml", ".yaml", ".toml", ".ps1", ".sh", ".sql", ".csv", ".csproj", ".sln" };
+                var hits = new List<string>();
+                void Scan(string dir)
+                {
+                    if (hits.Count >= 60) return;
+                    foreach (var f in Directory.EnumerateFiles(dir))
+                    {
+                        if (hits.Count >= 60) return;
+                        var name = Path.GetFileName(f);
+                        if (!textExts.Contains(Path.GetExtension(f)) || System.Text.RegularExpressions.Regex.IsMatch(name, @"\.(bin|key|pem|pfx|env|db)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                        var fi = new FileInfo(f);
+                        if (fi.Length > 512_000) continue;
+                        try
+                        {
+                            var rel = Path.GetRelativePath(root, f);
+                            int lineNo = 0;
+                            foreach (var line in File.ReadLines(f, System.Text.Encoding.UTF8))
+                            {
+                                lineNo++;
+                                bool match = rx != null ? rx.IsMatch(line) : line.Contains(pattern, StringComparison.OrdinalIgnoreCase);
+                                if (match)
+                                {
+                                    var snip = line.Trim(); if (snip.Length > 140) snip = snip[..138] + "…";
+                                    hits.Add($"{rel}:{lineNo}: {snip}");
+                                    if (hits.Count >= 60) return;
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                    foreach (var sub in Directory.EnumerateDirectories(dir))
+                    {
+                        if (hits.Count >= 60) return;
+                        if (!skipDirs.Contains(Path.GetFileName(sub))) Scan(sub);
+                    }
+                }
+                Scan(root);
+                return Task.FromResult(hits.Count == 0 ? $"No matches for “{pattern}” in {root}." : Wrap("local code search", string.Join("\n", hits)));
             }),
             new("terminal_run", "Run a Windows PowerShell or CMD command properly with captured stdout, stderr, and exit code (instead of opening Terminal and typing blindly). ALWAYS asks the owner for confirmation via Guardian (Approve button or Ctrl+Alt+Y). Set elevated=true for Administrator tasks — if JARVIS is not already Admin, Windows shows the standard UAC prompt. Blocked while reading outside web/mail/file content.", Obj(new { command = S("exact PowerShell or CMD command to run"), shell = new { type = "string", @enum = new[] { "powershell", "cmd" } }, elevated = new { type = "boolean", description = "true to run with Administrator rights via Windows UAC" }, timeout_sec = new { type = "integer", description = "5..60 (default 20)" } }, "command"), async (e, c) =>
             {

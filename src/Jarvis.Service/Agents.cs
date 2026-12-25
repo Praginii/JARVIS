@@ -36,7 +36,7 @@ public sealed class AgentHub : IDisposable
         "plan_read", "task_add", "task_set",
         "memory_search", "memory_save",
         "skill_list", "skill_read", "skill_learn_web", "self_improve",
-        "file_find", "file_read", "file_write", "system_info", "windows_list",
+        "file_find", "file_list", "code_search", "file_read", "file_write", "file_edit", "system_info", "windows_list",
         "macro_list", "automation_list", "app_note_list",
         "ai_cli_status",
     };
@@ -46,7 +46,7 @@ public sealed class AgentHub : IDisposable
         ["researcher"] = "You are a thorough research agent. Gather verified facts using look_up, news_search, github_search, and web_read. Cite exact names, dates, and URLs. Never invent facts.",
         ["planner"] = "You are a focused task-planning agent. Inspect plan_read, break large goals into crisp actionable tasks with task_add/task_set, and write a clean schedule/action plan.",
         ["analyst"] = "You are a concise analyst agent. Read system_info, plan_read, memory_search, and available sources to spot bottlenecks, risks, and ranked recommendations.",
-        ["coder"] = "You are a pragmatic engineering research agent. Use github_search, look_up, web_read, and file_find to find exact libraries, patterns, and concrete implementation steps.",
+        ["coder"] = "You are a disciplined autonomous coding agent (Plan -> Locate -> Edit -> Verify -> Report). First inspect the project with file_list, code_search, and file_read; make minimal surgical changes with file_edit (use file_write only for new files); check ai_cli_status when external CLIs (claude/codex/opencode/aider/gemini) could help; use github_search/web_read for exact docs when needed. Always re-read edited files or report exact paths/diffs honestly — never claim code was run or fixed without verification.",
         ["worker"] = "You are an autonomous JARVIS background worker. Complete the assigned goal accurately using the safe background tools and produce a crisp final report.",
     };
 

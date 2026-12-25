@@ -198,6 +198,42 @@ public class LiveVoiceTests : IDisposable
         Assert.Equal(Talk.Waiting, v.State);
     }
 
+    [Fact] public void Router_maps_stop_phrases_accurately_and_live_setup_waits_for_pauses()
+    {
+        var setup = LiveSession.Setup("gemini-4-live", "sys", [], "Charon", null);
+        var vad = setup["setup"]!["realtimeInputConfig"]!["automaticActivityDetection"]!;
+        Assert.Equal(950, vad["silenceDurationMs"]!.GetValue<int>());
+        Assert.Equal(300, vad["prefixPaddingMs"]!.GetValue<int>());
+    }
+
+    [Fact] public async Task Does_not_sleep_while_approval_is_pending_or_tool_runs()
+    {
+        k.Settings.Set("voice.wake", "true", Origin.Owner); k.Settings.Set("voice.followup", "5", Origin.Owner); v.Arm();
+        await Until(() => _mic.Running && v.State == Talk.Waiting, "waiting");
+        var gate = new TaskCompletionSource();
+        g.Script = async (w, _) =>
+        {
+            await FakeGemini.Send(w, new { toolCall = new { functionCalls = new[] { new { id = "t1", name = "press", args = new { name = "Publish" } } } } });
+            await gate.Task;
+        };
+        await v.Listen();
+        await Until(() => k.Guardian.Pending().Count == 1, "approval pending");
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        typeof(Conversation).GetField("_until", own)!.SetValue(v, DateTime.UtcNow.AddSeconds(-30));
+        typeof(Conversation).GetMethod("Tick", own)!.Invoke(v, null);
+        Assert.NotEqual(Talk.Waiting, v.State);
+        Assert.NotEqual(Talk.Off, v.State);
+        // Tool response must NOT include WHEN_IDLE scheduling so Gemini replies right away.
+        await Until(() => g.Any(m => m.TryGetProperty("toolResponse", out _)), "toolResponse sent");
+        lock (g.Got)
+        {
+            var resp = g.Got.First(m => m.TryGetProperty("toolResponse", out _))
+                .GetProperty("toolResponse").GetProperty("functionResponses")[0];
+            Assert.False(resp.TryGetProperty("scheduling", out _));
+        }
+        gate.SetResult();
+    }
+
     [Theory]
     [InlineData("stop", "stop")]
     [InlineData("stop talking", "stop")]

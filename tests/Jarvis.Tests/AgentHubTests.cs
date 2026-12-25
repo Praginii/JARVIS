@@ -93,4 +93,48 @@ public sealed class AgentHubTests : IDisposable
         var msg = await tools["hotkey"].Run(Json.Element(new { keys = "alt+f4" }), default);
         Assert.Contains("window(op='close'", msg);
     }
+
+    [Fact]
+    public async Task Coding_agent_tools_list_search_and_surgically_edit_files()
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "jarvis-code-test-" + Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "sample.py");
+            File.WriteAllText(file, "def greet():\n    return 'hello world'\n");
+            File.WriteAllText(Path.Combine(folder, "secret.env"), "API_KEY=do-not-read\n");
+            k.Guardian.SetGrant("files.write", "*", "always", Origin.Owner);
+
+            var tools = Tools.For(k, k.Assistant, "test", "en", new Run(), (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+            Assert.Contains("file_edit", tools.Keys);
+            Assert.Contains("file_list", tools.Keys);
+            Assert.Contains("code_search", tools.Keys);
+
+            var listed = await tools["file_list"].Run(Json.Element(new { path = folder }), default);
+            Assert.Contains("sample.py", listed);
+
+            var found = await tools["code_search"].Run(Json.Element(new { path = folder, pattern = "hello world" }), default);
+            Assert.Contains("sample.py:2:", found);
+            Assert.DoesNotContain("do-not-read", await tools["code_search"].Run(Json.Element(new { path = folder, pattern = "API_KEY" }), default));
+
+            var editTainted = await tools["file_edit"].Run(Json.Element(new { path = file, old_text = "hello world", new_text = "hello jarvis" }), default);
+            Assert.Contains("Waiting for the owner's approval", editTainted);
+
+            var cleanTools = Tools.For(k, k.Assistant, "test", "en", new Run(), (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+            var editRes = await cleanTools["file_edit"].Run(Json.Element(new { path = file, old_text = "hello world", new_text = "hello jarvis" }), default);
+            Assert.Contains("Edited", editRes);
+            Assert.Contains("hello jarvis", File.ReadAllText(file));
+
+            // CLI status exposes all 5 coding-agent CLIs.
+            var cliJson = await tools["ai_cli_status"].Run(Json.Element(new { }), default);
+            Assert.Contains("opencode", cliJson);
+            Assert.Contains("aider", cliJson);
+            Assert.Contains("gemini", cliJson);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, true); } catch (IOException) { }
+        }
+    }
 }

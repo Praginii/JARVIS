@@ -40,7 +40,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
         ConnectMs = w.Elapsed.TotalMilliseconds; LastSent = DateTime.UtcNow; usage.Add("gemini-live"); _ = Task.Run(() => Loop(ws, _stop.Token));
     }
 
-    public static JsonObject Setup(string model, string system, IEnumerable<Tool> tools, string voice, string? handle, int silenceMs = 300)
+    public static JsonObject Setup(string model, string system, IEnumerable<Tool> tools, string voice, string? handle, int silenceMs = 950)
     {
         var f = new JsonArray(); foreach (var t in tools) f.Add(new JsonObject { ["name"] = t.Name, ["description"] = t.What, ["parametersJsonSchema"] = JsonSerializer.SerializeToNode(t.Parameters, Json.Options) });
         return new() { ["setup"] = new JsonObject
@@ -48,7 +48,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
             ["model"] = "models/" + model, ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
             ["generationConfig"] = new JsonObject { ["responseModalities"] = new JsonArray("AUDIO"), ["mediaResolution"] = "MEDIA_RESOLUTION_MEDIUM", ["speechConfig"] = new JsonObject { ["voiceConfig"] = new JsonObject { ["prebuiltVoiceConfig"] = new JsonObject { ["voiceName"] = voice } } } },
             ["tools"] = f.Count == 0 ? new JsonArray() : new JsonArray(new JsonObject { ["functionDeclarations"] = f }),
-            ["realtimeInputConfig"] = new JsonObject { ["automaticActivityDetection"] = new JsonObject { ["prefixPaddingMs"] = 160, ["silenceDurationMs"] = Math.Clamp(silenceMs, 150, 1500) } },
+            ["realtimeInputConfig"] = new JsonObject { ["automaticActivityDetection"] = new JsonObject { ["prefixPaddingMs"] = 300, ["silenceDurationMs"] = Math.Clamp(silenceMs, 300, 2000) } },
             ["sessionResumption"] = handle == null ? new JsonObject() : new JsonObject { ["handle"] = handle }, ["contextWindowCompression"] = new JsonObject { ["slidingWindow"] = new JsonObject() }, ["inputAudioTranscription"] = new JsonObject(), ["outputAudioTranscription"] = new JsonObject(),
         } };
     }
@@ -101,7 +101,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
     {
         var id = f.Str("id") ?? ""; var name = f.Str("name") ?? ""; using var cts = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token); lock (_calls) _calls[id] = cts; string r;
         try { r = Run == null ? "Unavailable." : await Run(name, f.TryGetProperty("args", out var a) ? a : Json.Element(new { }), cts.Token); } catch (OperationCanceledException) { return; } catch (Exception e) { r = "Failed: " + e.Message; } finally { lock (_calls) _calls.Remove(id); }
-        try { await Send(new JsonObject { ["toolResponse"] = new JsonObject { ["functionResponses"] = new JsonArray(new JsonObject { ["id"] = id, ["name"] = name, ["response"] = new JsonObject { ["result"] = r.Length > 7000 ? r[..7000] : r }, ["scheduling"] = "WHEN_IDLE" }) } }, _stop.Token); } catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) { }
+        try { await Send(new JsonObject { ["toolResponse"] = new JsonObject { ["functionResponses"] = new JsonArray(new JsonObject { ["id"] = id, ["name"] = name, ["response"] = new JsonObject { ["result"] = r.Length > 7000 ? r[..7000] : r } }) } }, _stop.Token); } catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) { }
     }
     public void Close() { _stop.Cancel(); var ws = _ws; _ws = null; try { ws?.Abort(); } catch (ObjectDisposedException) { } lock (_calls) foreach (var c in _calls.Values) c.Cancel(); }
     public void Dispose() => Close();
