@@ -266,19 +266,4 @@ public class LiveVoiceTests : IDisposable
     [InlineData("quiet mode", "quiet.on")]
     [InlineData("stop the video", null)]
     public void Router_maps_stop_phrases_accurately(string said, string? want) => Assert.Equal(want, Router.Read(said)?.Name);
-
-    [Fact]
-    public void Wake_sensitivity_profiles_order_cleanly_and_status_reports_mic_liveness()
-    {
-        var low = Ears.Sensitivity("low");
-        var normal = Ears.Sensitivity("normal");
-        var high = Ears.Sensitivity("high");
-        Assert.True(low.Boost < normal.Boost && normal.Boost < high.Boost);
-        Assert.True(low.Sure > normal.Sure && normal.Sure > high.Sure);
-
-        var st = System.Text.Json.JsonSerializer.Serialize(v.Status());
-        Assert.Contains("micAlive", st);
-        Assert.Contains("wakeSensitivity", st);
-        Assert.Contains("wakeHits", st);
-    }
 }
