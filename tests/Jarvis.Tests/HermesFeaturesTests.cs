@@ -172,4 +172,19 @@ public class HermesFeaturesTests : IDisposable
         var blockedCron = await taintedTools.Single(t => t.Name == "cron_add").Run(JsonSerializer.SerializeToElement(new { name = "x", action = "notify", payload = "hi", every_minutes = 10 }), default);
         Assert.StartsWith("NOT DONE.", blockedCron);
     }
+
+    [Fact]
+    public void CloudMind_default_day_limit_is_1000_and_reports_exact_unavailable_reason()
+    {
+        Assert.Equal(1000, k.Cloud.DayLimit);
+        k.Settings.Set("mind.cloud", "false", Origin.Owner);
+        Assert.Contains("switched off", k.Cloud.UnavailableReason() ?? "");
+        k.Settings.Set("mind.cloud", "true", Origin.Owner);
+        k.Secrets.Set("gemini", "test-key");
+        k.Settings.Set("cloud.model.gemini", "gemini-3.1-flash-lite", Origin.Owner);
+        k.Settings.Set("cloud.day", "1", Origin.Owner);
+        k.Usage.Add("gemini", 10, 5);
+        Assert.False(k.Cloud.Available);
+        Assert.Contains("Daily request limit reached", k.Cloud.UnavailableReason() ?? "");
+    }
 }

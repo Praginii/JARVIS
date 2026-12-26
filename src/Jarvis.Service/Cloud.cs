@@ -42,7 +42,18 @@ public sealed class CloudMind(Settings settings, Secrets secrets, Usage usage) :
     public string Model(Provider p) => settings.Get("cloud.model." + p.Id) is { Length: > 0 } m ? m : p.Id == "gemini" ? settings.Get("gemini.model", "gemini-flash-lite-latest") : "";
     public bool Ready(Provider p) => Base(p).Length > 0 && (p.Id == "custom" || secrets.Has(p.Secret)) && Model(p).Length > 0;
     long Today => Provider.All.Sum(p => usage.Requests(p.Id));
-    public bool Available => settings.Flag("mind.cloud") && (Ready(Chosen) || Provider.All.Any(Ready)) && DateTime.UtcNow > _rest && Today < settings.Number("cloud.day", settings.Number("gemini.day", 200));
+    public long DayLimit => (long)settings.Number("cloud.day", settings.Number("gemini.day", 1000));
+    public bool Available => settings.Flag("mind.cloud") && (Ready(Chosen) || Provider.All.Any(Ready)) && DateTime.UtcNow > _rest && Today < DayLimit;
+
+    /// <summary>Explains precisely why <see cref="Available"/> is false instead of showing a vague generic message.</summary>
+    public string? UnavailableReason()
+    {
+        if (!settings.Flag("mind.cloud")) return "Cloud thinking is switched off in Settings → AI.";
+        if (!Ready(Chosen) && !Provider.All.Any(Ready)) return "No AI provider key and model are configured in Settings → AI.";
+        if (Today >= DayLimit) return $"Daily request limit reached ({Today}/{DayLimit}). Raise “Most requests in a day” in Settings → AI.";
+        if (DateTime.UtcNow <= _rest) return $"AI provider is cooling down for {Math.Max(1, (int)(_rest - DateTime.UtcNow).TotalSeconds)}s after a rate limit or error.";
+        return null;
+    }
 
     HttpRequestMessage Ask(Provider p, HttpMethod m, string path)
     {

@@ -439,6 +439,9 @@ public sealed partial class Assistant(Kernel k)
             var err = k.Cloud.LastError;
             if (!string.IsNullOrWhiteSpace(err))
                 return new(L(lang, $"My thinking model is temporarily unavailable ({err}). Direct commands still work.", $"Abhi thinking model busy hai ({err}). Seedhe commands chalenge.", $"अभी सोचने वाला मॉडल व्यस्त है ({err})। सीधे कमांड चलेंगे।"), null, lang);
+            var whyOff = k.Cloud.UnavailableReason();
+            if (!string.IsNullOrWhiteSpace(whyOff))
+                return new(L(lang, $"My thinking model is unavailable right now: {whyOff} Direct commands still work.", $"Abhi thinking model unavailable hai: {whyOff} Seedhe commands chalenge.", $"अभी सोचने वाला मॉडल उपलब्ध नहीं है: {whyOff}"), null, lang);
             return new(L(lang, "That needs my thinking model, and none is available right now. You can set one up in settings, under AI. Direct commands still work.", "Iske liye thinking model chahiye, jo abhi available nahi hai. Seedhe commands chalenge.", "इसके लिए सोचने वाला मॉडल चाहिए, जो अभी उपलब्ध नहीं है।"), null, lang);
         }
         if (Regex.IsMatch(text, @"\b(research|deep dive|investigate)\b", RegexOptions.IgnoreCase) && NeedsDepth(text + " research")) return await Research.Topic(k, text, lang, c);

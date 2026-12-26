@@ -403,7 +403,7 @@ public sealed partial class SkillWorkshop
         topic = (topic ?? "").Trim();
         if (topic.Length < 2) throw new ArgumentException("Topic is required.");
         if (!k.Cloud.Available)
-            throw new InvalidOperationException("Thinking model is currently unavailable for synthesizing web research.");
+            throw new InvalidOperationException("Thinking model is currently unavailable for synthesizing web research. " + (k.Cloud.UnavailableReason() ?? ""));
 
         var sources = new StringBuilder();
         try
