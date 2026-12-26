@@ -41,6 +41,7 @@ public sealed class Ears : IDisposable
     public int WakeHits { get; private set; }
     public DateTimeOffset? LastWakeAt { get; private set; }
     public float LastRms { get; private set; }
+    public float WakeGain => _wakeGain;
 
     public static (float Boost, float Sure) Sensitivity(string? mode) => (mode ?? "").Trim().ToLowerInvariant() switch
     {
@@ -141,11 +142,11 @@ public sealed class Ears : IDisposable
         for (int i = 0; i < frame.Length; i++) { var v = frame[i]; sum += v * v; var a = MathF.Abs(v); if (a > peak) peak = a; }
         float rms = MathF.Sqrt(sum / frame.Length);
         LastRms = rms;
-        // Ignore ultra-quiet floor hiss (< 0.002) while lifting distant laptop mics cleanly toward 0.10 RMS.
-        if (rms > 0.002f)
+        // Lift even very quiet laptop mics (e.g. Windows input <50%, RMS down to 0.0005) cleanly toward 0.10 RMS.
+        if (rms > 0.0005f)
         {
-            float want = Math.Clamp(0.10f / rms, 1f, 8f);
-            float alpha = want > _wakeGain ? 0.55f : 0.05f; // fast attack catches first syllable "JAR-"
+            float want = Math.Clamp(0.10f / rms, 1f, 24f);
+            float alpha = want > _wakeGain ? 0.60f : 0.05f; // fast attack catches first syllable "JAR-"
             _wakeGain += (want - _wakeGain) * alpha;
         }
         if (_wakeGain <= 1.05f) return frame;
