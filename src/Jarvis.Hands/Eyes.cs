@@ -31,7 +31,7 @@ public sealed class Eyes
             w = new(f.App, f.Title, f.Path, Browsers.Contains(f.App.ToLowerInvariant()) ? Host(f) : null, full);
         }
         var mic = InUse("microphone"); var cap = InUse("graphicsCaptureProgrammatic").Concat(InUse("graphicsCaptureWithoutBorder")).ToList();
-        var recording = mic.Concat(cap).Any(a => Recorders.Any(r => a.Contains(r, StringComparison.OrdinalIgnoreCase)));
+        var recording = mic.Concat(cap).Any(a => a == "unknown-device" || Recorders.Any(r => a.Contains(r, StringComparison.OrdinalIgnoreCase)));
         if (now - _heavy > TimeSpan.FromSeconds(20)) { _heavy = now; _rendering = Busy(); _downloading = Downloading(); }
         var act = f != null && Desk.Own.Contains(f.Pid) ? new Jarvis.Core.Mind.Activity(_was, .3, "JARVIS is in front", w) : ActivityReader.Read(w, projectWords, Idle);
         if (act.Kind != _was) { _was = act.Kind; _since = now; }
@@ -40,6 +40,16 @@ public sealed class Eyes
 
     /// <summary>Programs Windows itself says are using a device right now.</summary>
     static List<string> InUse(string device)
+    {
+        try { return ReadUse(device); }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            // If device state cannot be read, avoid proactive audio while it is unknown.
+            return ["unknown-device"];
+        }
+    }
+
+    static List<string> ReadUse(string device)
     {
         var list = new List<string>();
         using var root = Registry.CurrentUser.OpenSubKey($@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\{device}");

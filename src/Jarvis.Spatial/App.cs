@@ -73,6 +73,7 @@ public sealed partial class App : IDisposable
 
     static void StartCore()
     {
+        if (Jarvis.Core.Paths.PrivatePaused) return;
         var exe = Path.Combine(AppContext.BaseDirectory, "JarvisCore.exe"); if (!File.Exists(exe)) exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "JarvisCore.exe")); if (!File.Exists(exe) || Environment.GetEnvironmentVariable("JARVIS_NO_SPAWN") != null) return;
         try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe) })?.Dispose(); Log.Info("started the core"); } catch (Exception e) { Log.Error("start core", e); }
     }
@@ -323,6 +324,15 @@ public sealed partial class App : IDisposable
 
     public static int Run(string[] args)
     {
+        if (Jarvis.Core.Paths.PrivatePaused)
+        {
+            if (!args.Contains("--quiet-start"))
+            {
+                var control = Path.Combine(AppContext.BaseDirectory, "JarvisSettings.exe");
+                if (File.Exists(control)) Process.Start(new ProcessStartInfo(control, "Dashboard") { UseShellExecute = false })?.Dispose();
+            }
+            return 0;
+        }
         var orders = args.Where(a => !a.StartsWith('-')).ToArray();
         if (orders.Length > 0) { if (Mutex.TryOpenExisting(@"Local\" + Control, out var it)) { it.Dispose(); return Tell(orders); } Console.WriteLine("JARVIS isn't running."); return 2; }   // a command never claims the name, or it could keep the program itself from starting
         using var one = new Mutex(true, @"Local\" + Control, out var mine); if (!mine) return Tell(["hud.on"]);

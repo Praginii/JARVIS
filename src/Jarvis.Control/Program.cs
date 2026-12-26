@@ -15,7 +15,7 @@ namespace Jarvis.Control;
 
 static class Program
 {
-    [STAThread] static void Main(string[] a) { using var one = new Mutex(true, @"Local\JarvisSettings-" + Peer.Name, out var mine); if (!mine) return; var app = new Application(); app.Run(new Window_(a.FirstOrDefault() ?? "AI")); }
+    [STAThread] static void Main(string[] a) { using var one = new Mutex(true, @"Local\JarvisSettings-" + Peer.Name, out var mine); if (!mine) return; var app = new Application(); app.Run(new Window_(a.FirstOrDefault() ?? "Dashboard")); }
 }
 
 /// <summary>Everything the owner can inspect or change. It runs only while open and holds nothing itself.</summary>
@@ -27,14 +27,14 @@ sealed partial class Window_ : Window
 
     public Window_(string first)
     {
-        Title = "JARVIS settings"; Width = 1160; Height = 800; MinWidth = 860; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Ground; FontFamily = Anek; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
-        _pages = [("Start", Start), ("You", You), ("AI", Ai), ("Offline", Offline), ("Voice", Voice), ("Connections", Connections), ("Permissions", Permissions), ("Memory", Memory_), ("Day", Day), ("Behaviour", Behaviour), ("History", History), ("Usage", Usage), ("About", About)];
+        Title = "JARVIS  1.0   /   Control Center"; Width = 1160; Height = 800; MinWidth = 860; MinHeight = 480; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = Ground; FontFamily = Anek; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+        _pages = [("Dashboard", Dashboard), ("Start", Start), ("You", You), ("AI", Ai), ("Offline", Offline), ("Voice", Voice), ("Connections", Connections), ("Permissions", Permissions), ("Memory", Memory_), ("Day", Day), ("Behaviour", Behaviour), ("History", History), ("Usage", Usage), ("About", About)];
         foreach (var (n, _) in _pages) { var b = Do(n, () => Go(n), Faint, 18); b.Margin = new(0, 0, 0, 7); _nav.Children.Add(b); }
         _scroll = new() { Content = _page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false }; _scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), Thin); _scroll.SizeChanged += (_, e) => _page.Width = Math.Min(860, Math.Max(400, e.NewSize.Width - 40));
         var g = new Grid { Margin = new(48, 36, 32, 22) }; g.ColumnDefinitions.Add(new() { Width = new(168) }); g.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) }); g.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        g.Children.Add(_nav); Grid.SetColumn(_scroll, 1); g.Children.Add(_scroll); Grid.SetRow(_say, 1); Grid.SetColumn(_say, 1); _say.Margin = new(0, 12, 0, 0); _say.MinHeight = 24; AutomationProperties.SetLiveSetting(_say, AutomationLiveSetting.Polite); g.Children.Add(_say); Content = g;
+        g.Children.Add(new ScrollViewer { Content = _nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }); Grid.SetColumn(_scroll, 1); g.Children.Add(_scroll); Grid.SetRow(_say, 1); Grid.SetColumn(_say, 1); _say.Margin = new(0, 12, 0, 0); _say.MinHeight = 24; AutomationProperties.SetLiveSetting(_say, AutomationLiveSetting.Polite); g.Children.Add(_say); Content = g;
         Say = s => Dispatcher.Invoke(() => { _say.Text = s; }); SourceInitialized += (_, _) => { var h = new WindowInteropHelper(this).Handle; int on = 1, ground = 0x110F0D; DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref ground, 4); DwmSetWindowAttribute(h, 34, ref ground, 4); };
-        Loaded += async (_, _) => { try { await _core.Connect(4000); await Go(_pages.Any(p => p.Name == first) ? first : "AI"); } catch (Exception e) when (e is TimeoutException or IOException) { _page.Children.Add(Text("JARVIS isn't running. Start it, then open this window again.", 20).Gap(t: 60)); } }; Closed += (_, _) => _core.Dispose();
+        Loaded += async (_, _) => { if (Paths.PrivatePaused) { PrivateScreen(); return; } try { await _core.Connect(4000); await Go(_pages.Any(p => p.Name == first) ? first : "Dashboard"); } catch (UnauthorizedAccessException) { _nav.IsEnabled = false; _page.Children.Add(Text("Windows denied the connection. Check that Settings and JARVIS run in the same user session.", 19, Amber)); } catch (Exception e) when (e is TimeoutException or IOException) { _nav.IsEnabled=false; _page.Children.Add(Text("JARVIS isn't running. Start it, then open this window again.", 20).Gap(t: 60)); } }; Closed += (_, _) => _core.Dispose();
     }
 
     async Task Go(string name)
@@ -120,6 +120,7 @@ sealed partial class Window_ : Window
 
     async Task Voice()
     {
+        Put(Row("Live speech pause", "End of turn on your next live connection", Pick("Silence duration", [("300", "300 ms"), ("650", "650 ms"), ("950", "950 ms")], V("voice.silenceMs", "950"), Keep("voice.silenceMs"))));
         var sound = await Call("audio"); var ai = await Call("ai"); var gemini = ai.Str("voice") == "gemini"; (string, string)[] Of(string n) => [("", "Windows' own choice"), .. sound.GetProperty(n).EnumerateArray().Select(d => (d.Str("id")!, d.Str("name")!))];
         FrameworkElement Device(string title, string list, string key) { var at = new StackPanel(); var all = Of(list); var now = V(key, ""); return Stack(Row(title, null, Side(Text(all.FirstOrDefault(d => d.Item1 == now) is { Item2: { } w } ? w : "Not plugged in", 16, Mist), Do("Change", () => { Offer(at, all, now, async v => { await Keep(key)(v); await Go("Voice"); Say?.Invoke("Saved. It is used the next time you talk to me."); }); return Task.CompletedTask; }))), at); }
         var s = await Call("status"); if (s.TryGetProperty("voice", out var v) && v.ValueKind == JsonValueKind.Object) Put(Row("Speaking through", v.Str("fallback") ?? "This is what is really in use right now.", Text(v.Str("provider") == "gemini-live" ? "Gemini Live" : "This PC", 16, Good)));

@@ -11,9 +11,10 @@ namespace Jarvis.Tests;
 /// <summary>The explainer window: what is taken from a page, what is refused, and that the pointer rests on what is being said.</summary>
 public class ExplainerTests : IDisposable
 {
-    readonly string _dir = Path.Combine(Path.GetTempPath(), "jarvis-explain-" + Guid.NewGuid().ToString("n")); readonly FakeGemini g = new(); readonly FakeMic _mic = new(); readonly FakeSpeaker _out = new(); readonly Kernel k; readonly Conversation v;
-    public ExplainerTests() { k = new(_dir, minds: _ => [new Scripted("local")]); k.Secrets.Set("gemini", "test-key"); v = new(k, _mic, _out, g.Url); k.Voice = v; }
-    public void Dispose() { v.Dispose(); k.Dispose(); g.Dispose(); try { Directory.Delete(_dir, true); } catch (IOException) { } }
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "jarvis-explain-" + Guid.NewGuid().ToString("n")); FakeGemini g = null!; readonly FakeMic _mic = new(); readonly FakeSpeaker _out = new(); readonly Kernel k; Conversation v = null!;
+    public ExplainerTests() { k = new(_dir, minds: _ => [new Scripted("local")]); }
+    void StartVoice() { g = new(); k.Secrets.Set("gemini", "test-key"); v = new(k, _mic, _out, g.Url); k.Voice = v; }
+    public void Dispose() { v?.Dispose(); k.Dispose(); g?.Dispose(); try { Directory.Delete(_dir, true); } catch (IOException) { } }
     static async Task Until(Func<bool> f, string what) { for (int i = 0; i < 500; i++) { if (f()) return; await Task.Delay(10); } Assert.Fail("Never happened: " + what); }
 
     // A made-up product family, shaped like a real article.
@@ -50,6 +51,7 @@ public class ExplainerTests : IDisposable
 
     [Fact] public async Task The_live_voice_gets_one_point_at_a_time_and_the_pointer_follows_it()
     {
+        StartVoice();
         var told = new List<string>(); var at = new List<(int, int)>(); System.Net.WebSockets.WebSocket? ws = null; g.Script = (w, _) => { ws = w; return Task.CompletedTask; }; await v.Listen(); await Until(() => ws != null, "connected"); Open();
         int Tells() { lock (g.Got) return g.Got.Count(m => m.TryGetProperty("realtimeInput", out var r) && r.TryGetProperty("text", out _)); } string Last() { lock (g.Got) return g.Got.Last(m => m.TryGetProperty("realtimeInput", out var r) && r.TryGetProperty("text", out _)).GetProperty("realtimeInput").Str("text")!; }
         await v.Tour((0, 0), "en"); foreach (var (n, want, place) in new[] { (1, "73 m", (0, 0)), (2, "1653", (0, 1)), (3, "many years", (1, 0)) })
@@ -62,6 +64,7 @@ public class ExplainerTests : IDisposable
 
     [Fact] public async Task Speaking_over_the_tour_pauses_it_where_it_stands()
     {
+        StartVoice();
         System.Net.WebSockets.WebSocket? ws = null; g.Script = (w, _) => { ws = w; return Task.CompletedTask; }; await v.Listen(); await Until(() => ws != null, "connected"); Open(); await v.Tour((0, 0), "en");
         int Tells() { lock (g.Got) return g.Got.Count(m => m.TryGetProperty("realtimeInput", out var r) && r.TryGetProperty("text", out _)); } await Until(() => Tells() == 1, "first point"); await FakeGemini.Send(ws!, FakeGemini.Sound()); await Until(() => k.Explainer.At == (0, 0), "pointer");
         await FakeGemini.Send(ws!, new { serverContent = new { inputTranscription = new { text = "wait, how tall?" } } }); await Task.Delay(150); await FakeGemini.Send(ws!, new { serverContent = new { turnComplete = true } }); await Task.Delay(250); Assert.Equal(1, Tells()); Assert.Equal((0, 1), k.Explainer.Wanted("continue"));

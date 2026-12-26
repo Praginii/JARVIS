@@ -32,7 +32,7 @@ public sealed class LiveSession(Secrets secrets, Settings settings, Usage usage,
         using var t = CancellationTokenSource.CreateLinkedTokenSource(c); t.CancelAfter(20000);
         try
         {
-            await ws.ConnectAsync(new Uri(endpoint ?? Google), t.Token); _ws = ws; await Send(Setup(model, system, tools, settings.Get("voice.gemini", "Charon"), memory.For(model)), t.Token);
+            await ws.ConnectAsync(new Uri(endpoint ?? Google), t.Token); _ws = ws; await Send(Setup(model, system, tools, settings.Get("voice.gemini", "Charon"), memory.For(model), (int)settings.Number("voice.silenceMs", 950)), t.Token);
             var first = await Receive(ws, t.Token); if (first == null || !first.Value.TryGetProperty("setupComplete", out _)) throw new LiveClosed(Why(ws));
         }
         catch (OperationCanceledException) when (!c.IsCancellationRequested) { ws.Dispose(); throw new LiveClosed("Gemini didn't answer in time."); }

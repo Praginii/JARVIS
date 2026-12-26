@@ -1,3 +1,9 @@
+# JARVIS 1.0.0 • Windows x64
+
+[हिंदी में उपयोग और बैकअप](docs/START-HI.txt) · [Release notes](docs/RELEASE-1.0.md)
+
+Start in Settings → Dashboard to check microphone, CPU speech, local model and approval state. Use Private pause to close the core and overlay before sensitive work. Run scripts/package.ps1 on a Windows machine with the .NET 10 SDK to build the installer.
+
 <div align="center">
 
 # JARVIS
@@ -107,7 +113,7 @@ How it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Connecting
 ## Known limits
 
 - Developed and tested on one Windows 11 PC. Windows 10 is supported by the code but has not been tested on a real one yet; reports are welcome.
-- The offline AI and hearing need an NVIDIA card. AMD and Intel cards aren't supported for those.
+- Offline speech recognition supports a separate CPU Whisper model. The local language model has separate hardware requirements.
 - The small and medium offline models are offered but have had no real testing; the large one has.
 - Pressing buttons in other apps works best in ordinary Windows apps and sometimes misses.
 - FFmpeg is needed for cutting silence and making subtitles, and isn't included.

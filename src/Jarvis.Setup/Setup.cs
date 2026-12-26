@@ -18,8 +18,8 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("JARVIS Setup")]
 [assembly: AssemblyProduct("JARVIS")]
-[assembly: AssemblyVersion("0.9.0.0")]
-[assembly: AssemblyFileVersion("0.9.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 static class Setup
 {
@@ -175,3 +175,4 @@ sealed class Window : Form
         _busy = false; _go.Enabled = true;
     }
 }
+

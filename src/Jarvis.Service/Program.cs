@@ -13,6 +13,7 @@ public static class Program
 {
     public static async Task<int> Main()
     {
+        if (Paths.PrivatePaused) return 0;
         using var one = new Mutex(true, @"Local\JarvisCore-" + Peer.Name, out var mine); if (!mine) return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Info("FATAL " + e.ExceptionObject); TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("background", e.Exception); e.SetObserved(); };
         // Only the owner's own JARVIS may touch the PC's power. A trial copy runs on borrowed data or another pipe.
@@ -51,6 +52,17 @@ public sealed class Host : IDisposable
         k.On("guide", a => { if (a.Bool("closed") == true) { k.Voice?.Pause(); k.Explainer.Closed(); } else if (k.Explainer.Now != null) { var at = ((int)(a.Num("tab") ?? 0), (int)(a.Num("card") ?? 0)); if (k.Voice != null) _ = k.Voice.Tour(at, "en"); else k.Explainer.Point(at.Item1, at.Item2); } return Done; });
         k.On("sharingan", a => { k.Assistant.Eye(a.Bool("on") != false); return Done; });
         k.On("stop", _ => { Emergency("a command"); return Done; }); k.On("resume", _ => { k.Guardian.Resume(Origin.Owner); return Done; });
+        k.On("operator.state", _ => Task.FromResult<object?>(new { activity = k.Operator.Progress, halted = k.Guardian.Halted }));
+        k.On("snapshot", async _ => new { path = await Task.Run(() => k.Db.Snapshot(Path.Combine(k.DataDir, "backups"))) });
+        k.On("privacy.pause", a =>
+        {
+            File.WriteAllText(Path.Combine(k.DataDir, "private.pause"), "Paused by owner");
+            Emergency("Private pause");
+            k.Camera.Stop();
+            k.Pipe.Broadcast("quit");
+            _ = Task.Delay(500).ContinueWith(t => _quit.TrySetResult());
+            return Done;
+        });
         k.On("quit", a => { k.Pipe.Broadcast("quit"); _ = Task.Delay(250).ContinueWith(t => _quit.TrySetResult()); return Done; });
         k.On("brief", _ => { var p = k.Plan(); var b = k.Briefer.Start(p, k.Issues(p), null, null); k.Show(b.Scene); return Task.FromResult<object?>(b.Spoken); });
 
@@ -102,7 +114,7 @@ public sealed class Host : IDisposable
 
     public object Status() => new
     {
-        started = k.Started, memoryMb = Environment.WorkingSet / 1048576, autonomy = k.Guardian.Mode, halted = k.Guardian.Halted, quiet = k.Attention.Mode(k.Presence).Mode, presence = k.Presence, localModel = new { k.Local.Available, k.Local.Running, k.Local.Suspended, loadMs = k.Local.LoadMs }, voice = k.Voice?.Status(),
+        operatorState = k.Operator.Progress, started = k.Started, memoryMb = Environment.WorkingSet / 1048576, autonomy = k.Guardian.Mode, halted = k.Guardian.Halted, quiet = k.Attention.Mode(k.Presence).Mode, presence = k.Presence, localModel = new { k.Local.Available, k.Local.Running, k.Local.Suspended, loadMs = k.Local.LoadMs }, voice = k.Voice?.Status(),
         connectors = k.Db.Query<object>("SELECT * FROM connectors ORDER BY id", null, r => new { id = r.Str("id"), state = r.Str("state"), detail = r.StrN("detail"), synced = r.TimeN("synced") }), historyIntact = k.Guardian.VerifyLedger() == null, pending = k.Guardian.Pending(), keys = _keys?.Ready,
     };
 

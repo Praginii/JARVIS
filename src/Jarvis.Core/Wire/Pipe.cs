@@ -117,7 +117,7 @@ public sealed class PipeClient : Peer, IDisposable
     {
         for (int miss = 0; !_stop.IsCancellationRequested;)
         {
-            if (!IsConnected) { try { await Connect(1500); miss = 0; } catch (Exception) { if (miss++ % 20 == 1) whenMissing?.Invoke(); } }
+            if (!IsConnected) { try { await Connect(1500); miss = 0; } catch (UnauthorizedAccessException) { miss = 0; } catch (Exception) { if (miss++ % 20 == 1) whenMissing?.Invoke(); } }
             try { await Task.Delay(500, _stop.Token); } catch (OperationCanceledException) { return; }
         }
     }

@@ -16,12 +16,14 @@ public sealed class Phase1Tests : IDisposable
     public void Dispose() { k.Dispose(); try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
     [Fact]
-    public void Gemini_live_setup_enables_low_res_vision_and_fast_300ms_silence()
+    public void Gemini_live_setup_enables_low_res_vision_and_configurable_silence()
     {
         var setup = LiveSession.Setup("gemini-4-live", "sys", [], "Charon", null);
         var s = setup["setup"]!;
         Assert.Equal("MEDIA_RESOLUTION_MEDIUM", s["generationConfig"]!["mediaResolution"]!.GetValue<string>());
-        Assert.Equal(300, s["realtimeInputConfig"]!["automaticActivityDetection"]!["silenceDurationMs"]!.GetValue<int>());
+        Assert.Equal(950, s["realtimeInputConfig"]!["automaticActivityDetection"]!["silenceDurationMs"]!.GetValue<int>());
+        var fast = LiveSession.Setup("gemini-4-live", "sys", [], "Charon", null, silenceMs: 300);
+        Assert.Equal(300, fast["setup"]!["realtimeInputConfig"]!["automaticActivityDetection"]!["silenceDurationMs"]!.GetValue<int>());
 
         var custom = LiveSession.Setup("gemini-4-live", "sys", [], "Charon", null, silenceMs: 450);
         Assert.Equal(450, custom["setup"]!["realtimeInputConfig"]!["automaticActivityDetection"]!["silenceDurationMs"]!.GetValue<int>());

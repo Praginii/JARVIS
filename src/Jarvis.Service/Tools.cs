@@ -190,6 +190,7 @@ public static class Tools
                 var app = e.Str("app");
                 var steps = (int)(e.Num("max_steps") ?? 14);
                 var res = await k.Operator.RunAsync(goal, app, run, asked, c, steps);
+                if (!res.Ok && res.Status != "approval") { run.Failed++; run.Why = res.Summary; }
                 var tail = res.Trail.Count > 0 ? $"\nSteps ({res.Steps}):\n" + string.Join('\n', res.Trail.TakeLast(6).Select(t => "- " + t)) : "";
                 return res.Status switch
                 {
@@ -510,7 +511,8 @@ public static class Tools
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                     await File.WriteAllTextAsync(full, content, System.Text.Encoding.UTF8, c);
-                    var ok = File.Exists(full) && new FileInfo(full).Length > 0;
+                    var ok = await Verification.Matches(full, content, c);
+                    if (!ok) { run.Failed++; return "NOT DONE. File content differs after writing."; }
                     run.Verified++;
                     k.Events.Publish("file.created", new { path = full, bytes = content.Length });
                     return ok ? $"Created `{full}` ({content.Length} chars). Verify with file_read or open it with file_open." : $"NOT DONE. Failed to verify `{full}`.";
@@ -519,6 +521,8 @@ public static class Tools
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(full)!);
                     await File.WriteAllTextAsync(full, content, System.Text.Encoding.UTF8, c);
+                    var matched = await Verification.Matches(full, content, c);
+                    if (!matched) return new Outcome(false, "File content differs after writing.");
                     return new Outcome(true, $"Wrote `{full}` ({content.Length} chars).", File.Exists(full), new { path = full, bytes = content.Length });
                 }, c);
             }),
@@ -555,7 +559,7 @@ public static class Tools
                 {
                     await File.WriteAllTextAsync(full, updated, System.Text.Encoding.UTF8, c);
                     var verified = await File.ReadAllTextAsync(full, System.Text.Encoding.UTF8, c);
-                    var ok = verified.Length == updated.Length && (newText.Length == 0 || verified.Contains(newText, StringComparison.Ordinal));
+                    var ok = verified == updated;
                     return new Outcome(ok, ok ? $"Edited `{full}` ({count} replacement{(count == 1 ? "" : "s")}, {updated.Length} chars)." : "Edit write failed verification.", ok, new { path = full, replacements = count });
                 }, c);
                 static string ReplaceFirst(string src, string find, string rep) { var at = src.IndexOf(find, StringComparison.Ordinal); return at < 0 ? src : string.Concat(src.AsSpan(0, at), rep, src.AsSpan(at + find.Length)); }
@@ -946,6 +950,27 @@ public static class Tools
         };
         // Connected accounts add their own tools; without a connection they simply don't exist.
         list.AddRange(k.MoreTools.Where(t => t.Ready?.Invoke() != false).Select(t => t with { Run = async (e, c) => { run.Private = true; var r = await t.Run(e, c); return Outside(t.Name) ? Wrap(t.Name, r) : r; } }));
+        for (int i = 0; i < list.Count; i++)
+        {
+            var t = list[i];
+            if (t.Name is not ("pc_task" or "pc_batch" or "press" or "move_cursor" or "drag_at"
+                or "mouse_action" or "click_at" or "hotkey" or "type_text" or "fast_paste"
+                or "scroll_at" or "scroll" or "window" or "browser_cdp" or "bg_action"
+                or "app_open" or "page_open" or "file_open" or "macro_run")) continue;
+            list[i] = t with { Run = async (e, c) =>
+            {
+                using var claim = k.Input.TryEnter(run);
+                if (claim == null || k.Guardian.Halted)
+                {
+                    run.Failed++;
+                    run.Why = claim == null ? "Another task controls the desktop." : "Emergency stop is active.";
+                    return "NOT DONE. " + run.Why;
+                }
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(c, k.Guardian.Stop);
+                linked.Token.ThrowIfCancellationRequested();
+                return await t.Run(e, linked.Token);
+            }};
+        }
         return list;
     }
 }

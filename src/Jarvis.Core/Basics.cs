@@ -51,6 +51,8 @@ public static class Paths
     /// <summary>All mutable state lives under one folder so it can be inspected, backed up or deleted in one move.</summary>
     public static string Data { get; set; } = Environment.GetEnvironmentVariable("JARVIS_DATA") ?? FindRoot("data");
     public static string Models { get; set; } = Environment.GetEnvironmentVariable("JARVIS_MODELS") ?? FindRoot("models");
+    public static string PrivateMarker => Path.Combine(Data, "private.pause");
+    public static bool PrivatePaused => File.Exists(PrivateMarker);
     public static string In(params string[] parts)
     {
         var p = Path.Combine([Data, .. parts]);

@@ -378,11 +378,53 @@ public sealed partial class HandsService(IPointer? pointer = null)
         return new(true, $"I started {pick.Name}, but no window has appeared yet.", false, new { pick.Id });
     }
 
+    // Read the active browser toolbar, never page content, history or clipboard.
+    public static bool AddressMatches(Uri target, string? displayed)
+    {
+        if (string.IsNullOrWhiteSpace(displayed)) return false;
+        if (!displayed.Contains("://")) displayed = target.Scheme + "://" + displayed;
+        if (!Uri.TryCreate(displayed, UriKind.Absolute, out var seen)) return false;
+        return seen.Scheme == target.Scheme && seen.IdnHost == target.IdnHost && seen.Port == target.Port
+            && seen.UserInfo.Length == 0 && seen.PathAndQuery == target.PathAndQuery && seen.Fragment == target.Fragment;
+    }
+
+    static bool AtAddress(nint h, Uri target)
+    {
+        try
+        {
+            var root = Uia.Auto.ElementFromHandle(h);
+            var toolbar = Uia.Auto.CreatePropertyCondition(UIA_PropertyIds.UIA_ControlTypePropertyId, UIA_ControlTypeIds.UIA_ToolBarControlTypeId);
+            var edit = Uia.Auto.CreatePropertyCondition(UIA_PropertyIds.UIA_ControlTypePropertyId, UIA_ControlTypeIds.UIA_EditControlTypeId);
+            var bars = root.FindAll(TreeScope.TreeScope_Descendants, toolbar);
+            for (int i = 0; i < Math.Min(6, bars.Length); i++)
+            {
+                var fields = bars.GetElement(i).FindAll(TreeScope.TreeScope_Descendants, edit);
+                for (int j = 0; j < Math.Min(6, fields.Length); j++)
+                {
+                    var f = fields.GetElement(j);
+                    if (f.CurrentIsOffscreen != 0 || f.CurrentIsPassword != 0 || f.CurrentHasKeyboardFocus != 0) continue;
+                    if (!(f.CurrentName ?? "").Contains("address", StringComparison.OrdinalIgnoreCase)
+                        && f.CurrentAutomationId is not ("addressEditBox" or "urlbar-input" or "omnibox")) continue;
+                    if (AddressMatches(target, Value(f)) && Win.GetForegroundWindow() == h) return true;
+                }
+            }
+        }
+        catch (COMException) { }
+        return false;
+    }
+
     public async Task<Outcome> Browse(string url, CancellationToken c = default)
     {
         if (!Uri.TryCreate(url.Contains("://") ? url : "https://" + url, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http")) return new(false, "That isn't a web address I can open.");
-        var before = Desk.Front()?.Title; Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true })?.Dispose();
-        for (int i = 0; i < 50; i++) { await Task.Delay(120, c); var f = Desk.Front(); if (f != null && f.Title != before && !Desk.Own.Contains(f.Pid)) return new(true, $"Opened {u.Host}.", true, new { f.Title }); }
+        Process.Start(new ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+        for (int i = 0; i < 6; i++)
+        {
+            await Task.Delay(300, c);
+            var f = Desk.Front();
+            if (f == null || Desk.Own.Contains(f.Pid)) continue;
+            if (await Task.Run(() => AtAddress(f.Handle, u), c))
+                return new(true, $"Confirmed {u.Host} in the active address bar. Page contents not checked.", true, new { u.Host });
+        }
         return new(true, $"I asked your browser to open {u.Host}, but I can't confirm it loaded.", false);
     }
 

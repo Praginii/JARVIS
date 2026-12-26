@@ -13,7 +13,7 @@ using Jarvis.Core.Wire;
 Console.OutputEncoding = Encoding.UTF8;
 if (args.Length == 0) { Console.WriteLine("jarvis-cli ask \"…\" | status | history | approve id=… | settings | settings.set key=… value=… | key gemini|google.client|google.secret|github | import-key gemini GOOGLE_API_KEY | stop | resume | quit"); return 0; }
 if (args[0] == "mcp") return await Mcp.Serve();
-using var c = new PipeClient(); try { await c.Connect(4000); } catch (Exception e) when (e is TimeoutException or IOException) { Console.Error.WriteLine("JARVIS isn't running."); return 2; }
+using var c = new PipeClient(); try { await c.Connect(4000); } catch (UnauthorizedAccessException) { Console.Error.WriteLine("Windows denied the connection. Check that both apps run in the same Windows user session."); return 3; } catch (Exception e) when (e is TimeoutException or IOException) { Console.Error.WriteLine("JARVIS isn't running."); return 2; }
 try
 {
     if (args[0] == "ask") { var r = await c.Call("ask", new { text = string.Join(' ', args.Skip(1)), via = "cli" }, 600_000); Console.WriteLine(r.Str("text")); Console.Error.WriteLine($"[{r.Str("intent")}, {r.Num("ms"):0} ms{(r.Bool("deep") == true ? ", deep" : "")}{(r.Str("approval") is { } a ? ", approval " + a : "")}]"); return 0; }

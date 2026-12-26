@@ -8,4 +8,5 @@
     <ProjectReference Include="..\..\src\Jarvis.Service\Jarvis.Service.csproj" />
   </ItemGroup>
   <ItemGroup><Using Include="Xunit" /></ItemGroup>
+  <ItemGroup><None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

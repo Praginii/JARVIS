@@ -97,7 +97,7 @@ public sealed class AgentHubTests : IDisposable
     [Fact]
     public async Task Coding_agent_tools_list_search_and_surgically_edit_files()
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "jarvis-code-test-" + Guid.NewGuid().ToString("n"));
+        var folder = Path.Combine(k.DataDir, "projects", "jarvis-code-test-" + Guid.NewGuid().ToString("n"));
         Directory.CreateDirectory(folder);
         try
         {

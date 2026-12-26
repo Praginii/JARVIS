@@ -11,7 +11,7 @@
 
 You can set each one to Always or Never in Settings, Permissions. Changing settings and granting permissions can only be done by you.
 
-Not built at all, on purpose: sending email, accepting a sponsorship, publishing a video, spending money, deleting your files, running shell commands. There is no code path that does them.
+Version 1.0 includes terminal_run and file_trash (Recycle Bin). Review permissions before enabling automation. Private pause closes the service and overlay. Existing programs and previously sent network requests can continue.
 
 ## Text from outside is never an instruction
 

@@ -1,0 +1,552 @@
+﻿Automated test,Outcome,Duration
+Jarvis.Tests.AgentHubTests.Agent_team_runs_parallel_workers_and_builds_combined_report,Passed,00:00:00.4637929
+Jarvis.Tests.AgentHubTests.Alt_f4_redirects_to_window_close_and_youtube_search_is_registered,Passed,00:00:00.0510603
+Jarvis.Tests.AgentHubTests.Coding_agent_tools_list_search_and_surgically_edit_files,Passed,00:00:00.3700986
+Jarvis.Tests.AgentHubTests.Soul_md_is_loaded_into_context_block,Passed,00:00:00.0560280
+Jarvis.Tests.AgentHubTests.Spawned_agent_completes_writes_markdown_report_and_lists_status,Passed,00:00:00.1175448
+Jarvis.Tests.AgentHubTests.Windows_mcp_upgrades_expose_marks_use_dom_window_place_and_safe_mcp_tools,Passed,00:00:00.0431387
+Jarvis.Tests.AllPhasesTests.All_phase_2_and_3_tools_are_registered_and_classified,Passed,00:00:00.0382744
+Jarvis.Tests.AllPhasesTests.Automations_list_and_toggle_cleanly,Passed,00:00:00.0457409
+Jarvis.Tests.AllPhasesTests.Browser_cdp_reports_clear_message_when_port_is_closed,Passed,00:00:02.1284805
+Jarvis.Tests.AllPhasesTests.Cpu_stt_and_cli_ai_status_report_cleanly,Passed,00:00:00.1374885
+Jarvis.Tests.AllPhasesTests.Grid_vision_returns_valid_jpeg,Passed,00:00:00.1472094
+Jarvis.Tests.AllPhasesTests.Macros_round_trip_in_sqlite_without_schema_migration,Passed,00:00:00.0490924
+Jarvis.Tests.CameraVisionTests.Camera_and_face_tools_are_registered,Passed,00:00:00.0424763
+Jarvis.Tests.CameraVisionTests.Face_profiles_list_and_forget_locally,Passed,00:00:00.0488762
+Jarvis.Tests.ChatTests.An_unknown_file_is_refused_and_forgetting_is_complete,Passed,00:00:00.1013395
+Jarvis.Tests.ChatTests.ChatGPT_exports_keep_only_the_branch_that_was_used,Passed,00:00:00.0808101
+Jarvis.Tests.ChatTests.Claude_zip_gemini_takeout_and_saved_pages_are_read,Passed,00:00:00.1096404
+Jarvis.Tests.ChatTests.Other_assistants_get_nothing_until_allowed_and_never_the_powerful_tools,Passed,00:00:00.0511140
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""20 minute baad yaad dilana render check karna"", want: ""remind"")",Passed,00:00:00.0001268
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Cancel everything."", want: ""stop"")",Passed,00:00:00.0000568
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, close that window."", want: ""panels"")",Passed,00:00:00.0005704
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, continue what you were doing."", want: ""continue"")",Passed,00:00:00.0001307
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, open YouTube and play the latest video fro""···, want: ""youtube"")",Passed,00:00:00.0000801
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, open my previous project."", want: ""workspace"")",Passed,00:00:00.0002435
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, show me today's schedule."", want: ""agenda"")",Passed,00:00:00.0001415
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, stop."", want: ""stop"")",Passed,00:00:00.0000156
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Jarvis, turn the volume down."", want: ""volume"")",Passed,00:00:00.0001536
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""MKBHD ka latest video chalao"", want: ""youtube"")",Passed,00:00:00.0000656
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""No, I meant yesterday's recording."", want: ""file.open"")",Passed,00:00:00.0001045
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Pause it for a second."", want: ""media.pause"")",Passed,00:00:00.0000945
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Tell me what work I have to finish today."", want: ""agenda"")",Passed,00:00:00.0003281
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""Wait, stop."", want: ""stop"")",Passed,00:00:00.0000404
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""aaj kya karna hai"", want: ""agenda"")",Passed,00:00:00.0001076
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""aaj mausam kaisa hai"", want: ""weather"")",Passed,00:00:00.0001136
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""awaaz kam karo"", want: ""volume"")",Passed,00:00:00.0000624
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""carry on"", want: ""continue"")",Passed,00:00:00.0000665
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""chrome band karo"", want: ""window"")",Passed,00:00:00.0000930
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""close chrome"", want: ""window"")",Passed,00:00:00.0001141
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""close this tab"", want: ""keys"")",Passed,00:00:00.0000462
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""continue"", want: ""continue"")",Passed,00:00:00.0000307
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""find the file budget 2026"", want: ""file.find"")",Passed,00:00:00.0000605
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""go back 10 seconds"", want: ""media.skip"")",Passed,00:00:00.0000452
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""go back"", want: ""keys"")",Passed,00:00:00.0000431
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""lock the computer"", want: ""power"")",Passed,00:00:00.0000613
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""maximise this window"", want: ""window"")",Passed,00:00:00.0005153
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""minimize chrome"", want: ""window"")",Passed,00:00:00.0000797
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""mute the sound"", want: ""volume"")",Passed,00:00:00.0000432
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""neeche scroll karo"", want: ""scroll"")",Passed,00:00:00.0000408
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""new tab"", want: ""keys"")",Passed,00:00:00.0002948
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""next song"", want: ""media.skip"")",Passed,00:00:00.0000197
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""open chrome"", want: ""app.open"")",Passed,00:00:00.0002661
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""open my downloads folder"", want: ""file.open"")",Passed,00:00:00.0000774
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""open my latest recording"", want: ""file.open"")",Passed,00:00:00.0001248
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""open the file budget 2026"", want: ""file.open"")",Passed,00:00:00.0001092
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""pause"", want: ""media.pause"")",Passed,00:00:00.0000256
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""play Kesariya on youtube"", want: ""youtube"")",Passed,00:00:00.0000667
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""play it"", want: ""media.pause"")",Passed,00:00:00.0000247
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""play the latest video from Technical Guruji"", want: ""youtube"")",Passed,00:00:00.0003192
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""prepare my editing workspace"", want: ""workspace"")",Passed,00:00:00.0001994
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""press ctrl s"", want: ""keys"")",Passed,00:00:00.0000736
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""press enter"", want: ""keys"")",Passed,00:00:00.0000377
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""press the export button"", want: ""click"")",Passed,00:00:00.0001272
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""previous track"", want: ""media.skip"")",Passed,00:00:00.0000205
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""put chrome on the left"", want: ""window"")",Passed,00:00:00.0001809
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""remind me in 20 minutes to check the render"", want: ""remind"")",Passed,00:00:00.0000709
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""remind me to call the editor tomorrow at 5 pm"", want: ""remind"")",Passed,00:00:00.0000576
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""remind me to finish the script"", want: ""task.add"")",Passed,00:00:00.0001245
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""scroll down"", want: ""scroll"")",Passed,00:00:00.0000459
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""set a timer for 10 minutes"", want: ""remind"")",Passed,00:00:00.0000433
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""set the volume to 40"", want: ""volume"")",Passed,00:00:00.0000376
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""show the desktop"", want: ""window"")",Passed,00:00:00.0001234
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""shut down the pc"", want: ""power"")",Passed,00:00:00.0000925
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""skip 30 seconds"", want: ""media.skip"")",Passed,00:00:00.0000357
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""take a screenshot"", want: ""screenshot"")",Passed,00:00:00.0000995
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""video roko"", want: ""media.pause"")",Passed,00:00:00.0000362
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""volume up"", want: ""volume"")",Passed,00:00:00.0000299
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""what is 12 * 34"", want: ""sum"")",Passed,00:00:00.0000528
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""what is 18 percent of 45000"", want: ""sum"")",Passed,00:00:00.0001610
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""what is a transformer"", want: ""knowledge"")",Passed,00:00:00.0004054
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""what's the weather in Pune"", want: ""weather"")",Passed,00:00:00.0000681
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""who was Mahatma Gandhi"", want: ""knowledge"")",Passed,00:00:00.0002888
+"Jarvis.Tests.CommandTests.A_sentence_becomes_its_command(said: ""आवाज़ कम करो"", want: ""volume"")",Passed,00:00:00.0000499
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""Jarvis, tell me about Virat Kohli in visual style"", topic: ""Virat Kohli"")",Passed,00:00:00.0001849
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""RTX 5060 ke baare mein visual style mein batao"", topic: ""RTX 5060"")",Passed,00:00:00.0007896
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""RTX 5060 की जानकारी विजुअल स्टाइल में दे"", topic: ""RTX 5060"")",Passed,00:00:00.0918471
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""add visual effects to my task list"", topic: null)",Passed,00:00:00.0002629
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""explain black holes visually"", topic: ""black holes"")",Passed,00:00:00.0044031
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""give me information about RTX 5060 in visual style"", topic: ""RTX 5060"")",Passed,00:00:00.0002583
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""open visual studio code"", topic: null)",Passed,00:00:00.0004234
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""remind me to improve the visuals tomorrow"", topic: null)",Passed,00:00:00.0002228
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""show me the Taj Mahal in a visual way"", topic: ""Taj Mahal"")",Passed,00:00:00.0003691
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""who was Mahatma Gandhi"", topic: null)",Passed,00:00:00.0003456
+"Jarvis.Tests.CommandTests.Asking_for_something_visual_opens_the_explainer(said: ""मुझे ताज महल के बारे में विज़ुअल स्टाइल में बताओ"", topic: ""ताज महल"")",Passed,00:00:00.0005014
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""1 hour and 30 minutes"", seconds: 5400, left: """")",Passed,00:00:00.0000319
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""20 minute baad"", seconds: 1200, left: """")",Passed,00:00:00.0000123
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""90 seconds"", seconds: 90, left: """")",Passed,00:00:00.0000075
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""aadhe ghante baad"", seconds: 1800, left: """")",Passed,00:00:00.0006836
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""an hour and a half"", seconds: 5400, left: """")",Passed,00:00:00.0025733
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""half an hour"", seconds: 1800, left: """")",Passed,00:00:00.0000259
+"Jarvis.Tests.CommandTests.Lengths_of_time_are_understood(said: ""in 20 minutes to check the render"", seconds: 1200, left: ""to check the render"")",Passed,00:00:00.0000625
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""10 minute ka break"", want: ""(model)"")",Passed,00:00:00.0004790
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""12/25"", want: ""(model)"")",Passed,00:00:00.0001132
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""2026-12-18"", want: ""(model)"")",Passed,00:00:00.0003302
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""3 + 4 * 2"", want: ""sum"")",Passed,00:00:00.0000615
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""45,000 ka 18 percent"", want: ""sum"")",Passed,00:00:00.0001296
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""Actually, open the other video."", want: ""refer"")",Passed,00:00:00.0005488
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""actually, my editor's name is Meera"", want: ""correct"")",Passed,00:00:00.0003897
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""agla video kis topic par banau"", want: ""(model)"")",Passed,00:00:00.0004081
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""budget wali file dhundo"", want: ""file.find"")",Passed,00:00:00.0000477
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""cancel the shutdown"", want: ""power"")",Passed,00:00:00.0000664
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""cancel the timer"", want: ""remind.list"")",Passed,00:00:00.0000654
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""close everything"", want: ""panels"")",Passed,00:00:00.0000768
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""close premiere pro"", want: ""window"")",Passed,00:00:00.0002234
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""close the system window"", want: ""panels"")",Passed,00:00:00.0001093
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""could you explain why my video got less views"", want: ""(model)"")",Passed,00:00:00.0002427
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""crop the video to the first minute"", want: ""(model)"")",Passed,00:00:00.0002469
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""delete my old recordings"", want: ""(model)"")",Passed,00:00:00.0003439
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""doosra wala kholo"", want: ""refer"")",Passed,00:00:00.0002306
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""find my script file"", want: ""file.find"")",Passed,00:00:00.0000518
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""find the latest recording"", want: ""find.recording"")",Passed,00:00:00.0000925
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""give me a 10 minute break"", want: ""break"")",Passed,00:00:00.0001877
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""half an hour timer"", want: ""remind"")",Passed,00:00:00.0004538
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""how do I increase the volume of my microphone in O""···, want: ""(model)"")",Passed,00:00:00.0002694
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""is it too loud to record vocals at night"", want: ""(model)"")",Passed,00:00:00.0003140
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""it is far too loud in here for a call"", want: ""volume"")",Passed,00:00:00.0000349
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""it's too quiet"", want: ""volume"")",Passed,00:00:00.0000334
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""my video should not go up on Friday"", want: ""(model)"")",Passed,00:00:00.0002187
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""no"", want: ""(model)"")",Passed,00:00:00.0000623
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""no, the second one"", want: ""refer"")",Passed,00:00:00.0010206
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""open the pod bay doors and make me a sandwich"", want: ""(model)"")",Passed,00:00:00.0006394
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""play"", want: ""media.pause"")",Passed,00:00:00.0000341
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""recording mode"", want: ""quiet.on"")",Passed,00:00:00.0000645
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""remind me to buy milk and eggs"", want: ""task.add"")",Passed,00:00:00.0001350
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""remind me to record a 10 minute video"", want: ""task.add"")",Passed,00:00:00.0001408
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""sab band karo"", want: ""panels"")",Passed,00:00:00.0001859
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""should I lock the edit today"", want: ""(model)"")",Passed,00:00:00.0002521
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""stop the render when it reaches 50 percent"", want: ""(model)"")",Passed,00:00:00.0003067
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""switch to chrome"", want: ""window"")",Passed,00:00:00.0000978
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""switch to eco mode"", want: ""profile"")",Passed,00:00:00.0001506
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""the sound in my last video was bad"", want: ""(model)"")",Passed,00:00:00.0002280
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""unmute"", want: ""quiet.off"")",Passed,00:00:00.0001153
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""volume thoda kam karo"", want: ""volume"")",Passed,00:00:00.0000670
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""wake me up at 6 am"", want: ""remind"")",Passed,00:00:00.0000542
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""what is a 4 x 4 engine"", want: ""knowledge"")",Passed,00:00:00.0002702
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""what is love"", want: ""knowledge"")",Passed,00:00:00.0003728
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""who is the president of India"", want: ""knowledge"")",Passed,00:00:00.0003544
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""write a script about shutting down the pc"", want: ""(model)"")",Passed,00:00:00.0004108
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""अगला वीडियो कौन सा है"", want: ""next.video"")",Passed,00:00:00.0001061
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""क्रोम बंद करो"", want: ""window"")",Passed,00:00:00.0001830
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""गाना चलाओ"", want: ""media.pause"")",Passed,00:00:00.0000627
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""तुम क्या कर सकते हो"", want: ""help"")",Passed,00:00:00.0001372
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""मेरे चैनल के लिए अगला वीडियो किस विषय पर होना चाहि""···, want: ""(model)"")",Passed,00:00:00.0006209
+"Jarvis.Tests.CommandTests.Other_ways_of_saying_things(said: ""वॉल्यूम बढ़ाओ"", want: ""volume"")",Passed,00:00:00.0000913
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""-3 + 5"", want: 2)",Passed,00:00:00.0000233
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""1,20,000 / 12 ="", want: 10000)",Passed,00:00:00.0000623
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""18 percent of 45000"", want: 8100)",Passed,00:00:00.0000653
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""2 + 3 * (4 - 1)"", want: 11)",Passed,00:00:00.0005749
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""2 ^ 10"", want: 1024)",Passed,00:00:00.0007281
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""calculate 100 divided by 8"", want: 12.5)",Passed,00:00:00.0000316
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""square root of 144"", want: 12)",Passed,00:00:00.0000324
+"Jarvis.Tests.CommandTests.Sums_are_exact(said: ""what is 12 * 34"", want: 408)",Passed,00:00:00.0000235
+Jarvis.Tests.CommandTests.The_details_are_heard_too,Passed,00:00:00.0023303
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""Jarvis, prepare my editing workspace and open my l""···, want: ""prepare my editing workspace|open my latest record""···)",Passed,00:00:00.0004141
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""Pause it for a second. Tell me what work I have to""···, want: ""Pause it for a second|Tell me what work I have to ""···)",Passed,00:00:00.0002917
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""chrome kholo aur volume kam karo"", want: ""chrome kholo|volume kam karo"")",Passed,00:00:00.0007079
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""open YouTube and play the latest video from MKBHD"", want: null)",Passed,00:00:00.0001327
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""open chrome and write me a poem"", want: null)",Passed,00:00:00.0003083
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""open chrome"", want: null)",Passed,00:00:00.0005287
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""open chrome, open notepad and turn the volume down"", want: ""open chrome|open notepad|turn the volume down"")",Passed,00:00:00.0008395
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""open obs then remind me to buy milk and eggs"", want: ""open obs|remind me to buy milk and eggs"")",Passed,00:00:00.0004636
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""remind me to buy milk and eggs"", want: null)",Passed,00:00:00.0002220
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""search for salt and pepper"", want: null)",Passed,00:00:00.0003140
+"Jarvis.Tests.CommandTests.Two_wishes_are_taken_apart_only_when_every_part_is_understood(said: ""what is a cat and what is a dog"", want: null)",Passed,00:00:00.0003021
+Jarvis.Tests.DailyTests.A_channel_feed_is_read_newest_first_and_marks_shorts,Passed,00:00:00.0824965
+Jarvis.Tests.DailyTests.A_city_and_a_favourite_channel_are_asked_for_rather_than_guessed,Passed,00:00:00.1131205
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""I cannot open Chrome."", claims: False)",Passed,00:00:00.0909948
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""I have set a reminder for dinner, so you don't los""···, claims: True)",Passed,00:00:00.0831346
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""I haven't set a reminder."", claims: False)",Passed,00:00:00.1070781
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""I'll wake you at 7."", claims: True)",Passed,00:00:00.0780202
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""Main yeh nahi kar raha hoon."", claims: False)",Passed,00:00:00.0891680
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""Maine reminder laga diya, aap nahi bhoolenge."", claims: True)",Passed,00:00:00.0744482
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""You could set a timer."", claims: False)",Passed,00:00:00.0760692
+"Jarvis.Tests.DailyTests.A_claim_is_told_from_an_admission(t: ""ठीक है, मैंने रिमाइंडर सेट कर दिया है।"", claims: True)",Passed,00:00:00.0766651
+Jarvis.Tests.DailyTests.A_file_is_found_from_the_way_it_is_described,Passed,00:00:01.7894284
+Jarvis.Tests.DailyTests.A_promise_with_nothing_behind_it_is_sent_back_once,Passed,00:00:00.6350943
+Jarvis.Tests.DailyTests.A_refused_action_is_never_reported_as_done,Passed,00:00:00.1413913
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""remind me at 6 to edit the intro, outro and thumbn""···, parts: 0)",Passed,00:00:00.0589615
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""remind me in 30 minutes to drink water and what's ""···, parts: 2)",Passed,00:00:01.3742451
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""remind me to buy milk and open the parcel"", parts: 0)",Passed,00:00:00.2355880
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""remind me to buy milk and set a timer for 10 minut""···, parts: 2)",Passed,00:00:02.1788694
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""remind me to call mom and dad at 7"", parts: 0)",Passed,00:00:00.6714143
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""remind me to record and export the video tomorrow ""···, parts: 0)",Passed,00:00:00.0809878
+"Jarvis.Tests.DailyTests.A_reminder_keeps_its_own_words_and_nothing_else(said: ""set a timer for 5 minutes and what's the weather i""···, parts: 2)",Passed,00:00:00.0690976
+Jarvis.Tests.DailyTests.A_reminder_survives_a_restart_and_waits_while_recording,Passed,00:00:00.1489505
+Jarvis.Tests.DailyTests.A_reminder_without_a_time_becomes_a_task,Passed,00:00:00.1682672
+Jarvis.Tests.DailyTests.A_timer_rings_once_and_can_be_listed_cancelled_and_undone,Passed,00:00:00.1171537
+Jarvis.Tests.DailyTests.A_tool_call_written_as_words_is_never_shown,Passed,00:00:00.1136471
+Jarvis.Tests.DailyTests.Accounts_that_are_not_connected_offer_nothing,Passed,00:00:00.0882203
+Jarvis.Tests.DailyTests.After_a_failed_step_the_rest_waits_for_continue,Passed,00:00:00.6863078
+Jarvis.Tests.DailyTests.An_unfinished_thought_can_be_picked_up,Passed,00:00:00.1028948
+Jarvis.Tests.DailyTests.Files_are_found_by_name_in_the_owners_folders_only,Passed,00:00:00.1602928
+"Jarvis.Tests.DailyTests.Marks_are_removed_but_names_are_not(said: ""**Yes.** Use `OBS` and _not_ the other."", shown: ""Yes. Use OBS and not the other."")",Passed,00:00:00.0689114
+"Jarvis.Tests.DailyTests.Marks_are_removed_but_names_are_not(said: ""The file is TECH_GPT_Invoice_900.pdf, in *Download""···, shown: ""The file is TECH_GPT_Invoice_900.pdf, in Downloads""···)",Passed,00:00:00.0817461
+Jarvis.Tests.DailyTests.Memory_reaches_the_model_only_when_it_is_the_owners_and_stays_here,Passed,00:00:00.2147126
+Jarvis.Tests.DailyTests.One_sentence_can_ask_for_two_things_and_both_happen,Passed,00:00:00.0782135
+Jarvis.Tests.DailyTests.Pointing_words_need_something_to_point_at,Passed,00:00:00.0643475
+Jarvis.Tests.DailyTests.Shutting_down_always_asks_first_whatever_was_allowed_before,Passed,00:00:00.2436310
+"Jarvis.Tests.DailyTests.The_time_and_the_matter_are_taken_apart(said: ""10 minute ka timer lagao"", kind: ""timer"", h: 15, m: 20, day: 18, what: """")",Passed,00:00:00.0612050
+"Jarvis.Tests.DailyTests.The_time_and_the_matter_are_taken_apart(said: ""remind me in 20 minutes to check the render"", kind: ""note"", h: 15, m: 30, day: 18, what: ""Check the render"")",Passed,00:00:00.1056455
+"Jarvis.Tests.DailyTests.The_time_and_the_matter_are_taken_apart(said: ""remind me to call Riya tomorrow at 5 pm"", kind: ""note"", h: 17, m: 0, day: 19, what: ""Call Riya"")",Passed,00:00:00.0620917
+"Jarvis.Tests.DailyTests.The_time_and_the_matter_are_taken_apart(said: ""remind me to call mom at 7"", kind: ""note"", h: 19, m: 0, day: 18, what: ""Call mom"")",Passed,00:00:00.0723906
+"Jarvis.Tests.DailyTests.The_time_and_the_matter_are_taken_apart(said: ""set a timer for 10 minutes"", kind: ""timer"", h: 15, m: 20, day: 18, what: """")",Passed,00:00:00.0555088
+"Jarvis.Tests.DailyTests.The_time_and_the_matter_are_taken_apart(said: ""wake me up at 7"", kind: ""wake"", h: 7, m: 0, day: 19, what: """")",Passed,00:00:00.0603735
+Jarvis.Tests.DailyTests.What_a_window_looks_up_is_not_conversation,Passed,00:00:00.2056856
+Jarvis.Tests.DisciplineTests.Attention_respects_recording_personal_time_and_repeats,Passed,00:00:00.0318071
+Jarvis.Tests.DisciplineTests.Disabled_gentle_break_recording_personal_time_and_no_work_all_hold_back,Passed,00:00:00.1979203
+"Jarvis.Tests.DisciplineTests.Never_interrupts_research_or_doubt(title: ""AI anime generator workflow tutorial - YouTube - G""···)",Passed,00:00:00.0297209
+"Jarvis.Tests.DisciplineTests.Never_interrupts_research_or_doubt(title: ""GPU benchmark music video - YouTube - Google Chrom""···)",Passed,00:00:00.0295309
+"Jarvis.Tests.DisciplineTests.Never_interrupts_research_or_doubt(title: ""How to build AI agents with Claude - full tutorial""···)",Passed,00:00:00.0296432
+"Jarvis.Tests.DisciplineTests.Never_interrupts_research_or_doubt(title: ""RTX 5060 Ti review vs 4070 - YouTube - Google Chro""···)",Passed,00:00:00.0279546
+"Jarvis.Tests.DisciplineTests.Never_interrupts_research_or_doubt(title: ""YouTube Studio - Channel content - Google Chrome"")",Passed,00:00:00.0291956
+"Jarvis.Tests.DisciplineTests.Never_interrupts_research_or_doubt(title: ""untitled thing - YouTube - Google Chrome"")",Passed,00:00:00.0296771
+Jarvis.Tests.DisciplineTests.Reminds_then_enforces_only_after_notice,Passed,00:00:00.0345723
+Jarvis.Tests.DisciplineTests.Two_dismissals_end_it_for_the_day,Passed,00:00:00.0364422
+Jarvis.Tests.ExplainerTests.A_guide_may_only_show_pictures_from_the_media_folder,Passed,00:00:00.0411394
+Jarvis.Tests.ExplainerTests.A_whole_article_becomes_an_overview_and_its_own_chapters,Passed,00:00:00.0808173
+Jarvis.Tests.ExplainerTests.Only_what_the_page_says_about_that_one_member_is_taken,Passed,00:00:00.1082585
+Jarvis.Tests.ExplainerTests.Places_in_the_window_are_understood_only_while_it_is_open,Passed,00:00:00.0534553
+Jarvis.Tests.ExplainerTests.The_first_look_shows_the_open_tab_in_plain_parts,Passed,00:00:00.0466456
+Jarvis.Tests.FreefallTests.App_notes_sanitize_markers_and_provide_builtin_defaults,Passed,00:00:00.0596998
+"Jarvis.Tests.FreefallTests.Hinglish_risk_words_are_detected(label: ""bhej do"", risky: True)",Passed,00:00:00.0562868
+"Jarvis.Tests.FreefallTests.Hinglish_risk_words_are_detected(label: ""bhugtan"", risky: True)",Passed,00:00:00.0651269
+"Jarvis.Tests.FreefallTests.Hinglish_risk_words_are_detected(label: ""jama karo"", risky: True)",Passed,00:00:00.0586686
+"Jarvis.Tests.FreefallTests.Hinglish_risk_words_are_detected(label: ""kharid lo"", risky: True)",Passed,00:00:00.0437450
+"Jarvis.Tests.FreefallTests.Hinglish_risk_words_are_detected(label: ""mitao"", risky: True)",Passed,00:00:00.0381121
+"Jarvis.Tests.FreefallTests.Hinglish_risk_words_are_detected(label: ""open rectangle"", risky: False)",Passed,00:00:00.0413598
+Jarvis.Tests.FreefallTests.Look_before_click_gate_requires_fresh_vision_for_same_window,Passed,00:00:00.0403008
+Jarvis.Tests.FreefallTests.Move_cursor_tool_exists_and_hindi_cursor_verbs_are_recognized,Passed,00:00:00.0449639
+Jarvis.Tests.FreefallTests.Ok_matches_hindi_okay_for_explicit_voice_commands,Passed,00:00:00.0590401
+Jarvis.Tests.FreefallTests.Zoom_vision_returns_valid_jpeg,Passed,00:00:00.0948952
+Jarvis.Tests.GuardianTests.Approval_is_bound_to_exact_arguments_and_works_once,Passed,00:00:00.0383128
+Jarvis.Tests.GuardianTests.Emergency_stop_cancels_running_work_and_blocks_new_work,Passed,00:00:00.0381001
+Jarvis.Tests.GuardianTests.Irreversible_actions_always_ask_even_the_owner_and_in_every_mode,Passed,00:00:00.0331081
+Jarvis.Tests.GuardianTests.Ledger_is_append_only_and_tamper_evident,Passed,00:00:00.0350216
+Jarvis.Tests.GuardianTests.Nobody_but_the_owner_can_grant_approve_resume_or_change_settings,Passed,00:00:00.0296062
+Jarvis.Tests.GuardianTests.Outside_content_can_only_ever_read,Passed,00:00:00.0259618
+Jarvis.Tests.GuardianTests.Standing_permission_is_scoped_and_does_not_cover_tainted_plans,Passed,00:00:00.0329645
+Jarvis.Tests.HandsTests.Long_text_is_typed_in_pieces,Passed,00:00:00.0005176
+Jarvis.Tests.HandsTests.Points_stay_on_the_primary_screen,Passed,00:00:00.0072912
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""Control+W"", meant: ""ctrl+w"")",Passed,00:00:00.0000305
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""Escape"", meant: ""esc"")",Passed,00:00:00.0004776
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""control+alt+y"", meant: ""ctrl+alt+y"")",Passed,00:00:00.0000116
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""ctrl+Return"", meant: ""ctrl+enter"")",Passed,00:00:00.0000172
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""ctrl+s"", meant: ""ctrl+s"")",Passed,00:00:00.0000155
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""page up"", meant: ""pageup"")",Passed,00:00:00.0005037
+"Jarvis.Tests.HandsTests.Shortcuts_have_one_spelling(said: ""shift+del"", meant: ""shift+delete"")",Passed,00:00:00.0000142
+Jarvis.Tests.HandsTests.Tab_and_enter_are_kept_and_sent_alone,Passed,00:00:00.0032537
+Jarvis.Tests.HandsTests.Takeover_distinguishes_real_human_input_from_injected_events,Passed,00:00:00.0005657
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""Jarvis, close all the windows"", slot: ""all"")",Passed,00:00:00.0001776
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""clear the screen"", slot: ""all"")",Passed,00:00:00.0000886
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""close everything"", slot: ""all"")",Passed,00:00:00.0001097
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""close this window"", slot: ""last"")",Passed,00:00:00.0001753
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""hide the system window"", slot: ""shut"")",Passed,00:00:00.0000950
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""sab band karo"", slot: ""all"")",Passed,00:00:00.0004134
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""show prototype controls"", slot: ""open"")",Passed,00:00:00.0002179
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""show the system status"", slot: ""open"")",Passed,00:00:00.0007056
+"Jarvis.Tests.LanguageTests.Controls_its_own_windows_by_voice(said: ""सब बंद करो"", slot: ""all"")",Passed,00:00:00.0007678
+"Jarvis.Tests.LanguageTests.Leaves_complex_requests_to_the_deep_path(said: ""I was thinking about maybe doing something with ag""···)",Passed,00:00:00.0003922
+"Jarvis.Tests.LanguageTests.Leaves_complex_requests_to_the_deep_path(said: ""compare these two strategies for growing the chann""···)",Passed,00:00:00.0007892
+"Jarvis.Tests.LanguageTests.Leaves_complex_requests_to_the_deep_path(said: ""open chrome and spotify"")",Passed,00:00:00.0005828
+"Jarvis.Tests.LanguageTests.Leaves_complex_requests_to_the_deep_path(said: ""open chrome and then write an email to the sponsor"")",Passed,00:00:00.0000200
+"Jarvis.Tests.LanguageTests.Other_requests_are_not_window_commands(said: ""close chrome"")",Passed,00:00:00.0002039
+"Jarvis.Tests.LanguageTests.Other_requests_are_not_window_commands(said: ""show my sponsors"")",Passed,00:00:00.0029554
+"Jarvis.Tests.LanguageTests.Other_requests_are_not_window_commands(said: ""what should I do today"")",Passed,00:00:00.0006565
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""call Riya tomorrow at 5 pm"", day: 19, hour: 17, rest: ""call Riya"")",Passed,00:00:00.0251663
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""edit in 3 days"", day: 21, hour: 21, rest: ""edit"")",Passed,00:00:00.0323440
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""recording 5 baje"", day: 18, hour: 17, rest: ""recording"")",Passed,00:00:00.0270054
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""recording khatam karni hai kal tak"", day: 19, hour: 21, rest: ""recording khatam karni hai"")",Passed,00:00:00.0261542
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""send invoice by monday"", day: 21, hour: 21, rest: ""send invoice"")",Passed,00:00:00.0266167
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""upload 24 december 6 pm"", day: 24, hour: 18, rest: ""upload"")",Passed,00:00:00.0305444
+"Jarvis.Tests.LanguageTests.Reads_dates(said: ""शुक्रवार तक वीडियो"", day: 25, hour: 21, rest: ""वीडियो"")",Passed,00:00:00.0667784
+Jarvis.Tests.LanguageTests.Routing_takes_under_a_millisecond,Passed,00:00:00.1547058
+"Jarvis.Tests.LanguageTests.Understands(said: ""Jarvis, aaj mujhe kya karna hai"", intent: ""agenda"", lang: ""hinglish"")",Passed,00:00:00.0001823
+"Jarvis.Tests.LanguageTests.Understands(said: ""Mahatma Gandhi kaun the"", intent: ""knowledge"", lang: ""en"")",Passed,00:00:00.0164715
+"Jarvis.Tests.LanguageTests.Understands(said: ""What should I do today?"", intent: ""agenda"", lang: ""en"")",Passed,00:00:00.0000897
+"Jarvis.Tests.LanguageTests.Understands(said: ""can I accept this collaboration"", intent: ""capacity"", lang: ""en"")",Passed,00:00:00.0000866
+"Jarvis.Tests.LanguageTests.Understands(said: ""chrome kholo"", intent: ""app.open"", lang: ""hinglish"")",Passed,00:00:00.0003577
+"Jarvis.Tests.LanguageTests.Understands(said: ""find the recording I made yesterday"", intent: ""find.recording"", lang: ""en"")",Passed,00:00:00.0001270
+"Jarvis.Tests.LanguageTests.Understands(said: ""go to youtube.com"", intent: ""url.open"", lang: ""en"")",Passed,00:00:00.0001243
+"Jarvis.Tests.LanguageTests.Understands(said: ""how much work is left"", intent: ""remaining"", lang: ""en"")",Passed,00:00:00.0001707
+"Jarvis.Tests.LanguageTests.Understands(said: ""jarvis ruk jao"", intent: ""stop"", lang: ""hinglish"")",Passed,00:00:00.0000453
+"Jarvis.Tests.LanguageTests.Understands(said: ""new video: I built an AI editor"", intent: ""video.new"", lang: ""en"")",Passed,00:00:00.0001160
+"Jarvis.Tests.LanguageTests.Understands(said: ""open chrome"", intent: ""app.open"", lang: ""en"")",Passed,00:00:00.0002086
+"Jarvis.Tests.LanguageTests.Understands(said: ""prepare my editing workspace"", intent: ""workspace"", lang: ""en"")",Passed,00:00:00.0001362
+"Jarvis.Tests.LanguageTests.Understands(said: ""quiet mode"", intent: ""quiet.on"", lang: ""en"")",Passed,00:00:00.0000731
+"Jarvis.Tests.LanguageTests.Understands(said: ""recording is done"", intent: ""task.done"", lang: ""en"")",Passed,00:00:00.0001516
+"Jarvis.Tests.LanguageTests.Understands(said: ""remind me to call Riya tomorrow at 5 pm"", intent: ""remind"", lang: ""en"")",Passed,00:00:00.0000849
+"Jarvis.Tests.LanguageTests.Understands(said: ""script ho gaya"", intent: ""task.done"", lang: ""hinglish"")",Passed,00:00:00.0001968
+"Jarvis.Tests.LanguageTests.Understands(said: ""stop"", intent: ""stop"", lang: ""en"")",Passed,00:00:00.0000270
+"Jarvis.Tests.LanguageTests.Understands(said: ""tell me about Mahatma Gandhi"", intent: ""knowledge"", lang: ""en"")",Passed,00:00:00.0003658
+"Jarvis.Tests.LanguageTests.Understands(said: ""ten minutes"", intent: ""break"", lang: ""en"")",Passed,00:00:00.0002210
+"Jarvis.Tests.LanguageTests.Understands(said: ""what happens if I delay the GPU video"", intent: ""delay"", lang: ""en"")",Passed,00:00:00.0006208
+"Jarvis.Tests.LanguageTests.Understands(said: ""what is blocking me"", intent: ""blocking"", lang: ""en"")",Passed,00:00:00.0001396
+"Jarvis.Tests.LanguageTests.Understands(said: ""what time is it"", intent: ""time"", lang: ""en"")",Passed,00:00:00.0001492
+"Jarvis.Tests.LanguageTests.Understands(said: ""where is the subscribe button"", intent: ""show.where"", lang: ""en"")",Passed,00:00:00.0001546
+"Jarvis.Tests.LanguageTests.Understands(said: ""which sponsor needs a response"", intent: ""replies"", lang: ""en"")",Passed,00:00:00.0001352
+"Jarvis.Tests.LanguageTests.Understands(said: ""which tasks can you handle yourself"", intent: ""delegate"", lang: ""en"")",Passed,00:00:00.0002162
+"Jarvis.Tests.LanguageTests.Understands(said: ""आज मुझे क्या करना है"", intent: ""agenda"", lang: ""hi"")",Passed,00:00:00.0008621
+"Jarvis.Tests.LanguageTests.Understands(said: ""क्रोम खोलो"", intent: ""app.open"", lang: ""hi"")",Passed,00:00:00.0002299
+"Jarvis.Tests.LanguageTests.Understands(said: ""महात्मा गांधी कौन थे"", intent: ""knowledge"", lang: ""hi"")",Passed,00:00:00.0003618
+"Jarvis.Tests.LanguageTests.Understands(said: ""रुको"", intent: ""stop"", lang: ""hi"")",Passed,00:00:00.0000199
+Jarvis.Tests.MemoryTests.Decision_survives_restart_and_correction_wins,Passed,00:00:00.0954553
+Jarvis.Tests.MemoryTests.Duplicate_events_are_ignored,Passed,00:00:00.1352853
+Jarvis.Tests.MemoryTests.Forgetting_removes_every_version_and_is_owner_only,Passed,00:00:00.0532304
+Jarvis.Tests.MemoryTests.Graph_reaches_everything_a_deadline_touches,Passed,00:00:00.2208344
+Jarvis.Tests.MemoryTests.Outside_content_cannot_override_the_owner_or_claim_confirmation,Passed,00:00:00.0555727
+Jarvis.Tests.OwnerFactTests.Owner_repeating_a_fact_protects_it_from_outside_content,Passed,00:00:00.0498282
+Jarvis.Tests.OwnerFactTests.Unknown_db_enum_values_do_not_crash_or_escalate_origin,Passed,00:00:00.0390524
+"Jarvis.Tests.PcOperatorTests.Already_complete_needs_screen_evidence(image: False, controls: """", expected: False)",Passed,00:00:00.0452319
+"Jarvis.Tests.PcOperatorTests.Already_complete_needs_screen_evidence(image: False, controls: ""Report viewer"", expected: True)",Passed,00:00:00.0449569
+"Jarvis.Tests.PcOperatorTests.Already_complete_needs_screen_evidence(image: True, controls: """", expected: True)",Passed,00:00:00.0519573
+Jarvis.Tests.PcOperatorTests.Operator_breaks_repeated_identical_action_loops,Passed,00:00:00.7140012
+Jarvis.Tests.PcOperatorTests.Operator_pauses_cleanly_on_guardian_approval,Passed,00:00:00.0496163
+"Jarvis.Tests.PcOperatorTests.Operator_rejects_unverified_completion(verdict: ""first"", result: ""Done."", wait: False)",Passed,00:00:00.3758076
+"Jarvis.Tests.PcOperatorTests.Operator_rejects_unverified_completion(verdict: ""ok"", result: """", wait: False)",Passed,00:00:00.3841857
+"Jarvis.Tests.PcOperatorTests.Operator_rejects_unverified_completion(verdict: ""ok"", result: ""NOT DONE. Window missing."", wait: False)",Passed,00:00:00.3983490
+"Jarvis.Tests.PcOperatorTests.Operator_rejects_unverified_completion(verdict: ""ok"", result: ""NOT DONE. Window missing."", wait: True)",Passed,00:00:00.5253977
+"Jarvis.Tests.PcOperatorTests.Operator_rejects_unverified_completion(verdict: ""wrong"", result: ""Done."", wait: False)",Passed,00:00:00.3802691
+"Jarvis.Tests.PcOperatorTests.Operator_rejects_unverified_completion(verdict: ""wrong"", result: ""Done."", wait: True)",Passed,00:00:00.5367899
+Jarvis.Tests.PcOperatorTests.Operator_self_corrects_and_saves_verified_recipe,Passed,00:00:01.0675678
+Jarvis.Tests.PcOperatorTests.ParseStep_handles_fenced_and_plain_json,Passed,00:00:00.0489286
+Jarvis.Tests.PcOperatorTests.Pc_task_tool_is_registered_for_voice_and_typed_modes,Passed,00:00:00.0405611
+Jarvis.Tests.Phase1Tests.Background_mode_refuses_modifier_shortcuts_and_produces_window_signatures,Passed,00:00:00.0499141
+Jarvis.Tests.Phase1Tests.Bg_action_is_registered_classified_and_blocked_by_emergency_stop,Passed,00:00:00.0447733
+Jarvis.Tests.Phase1Tests.Click_at_is_registered_classified_and_blocked_by_emergency_stop,Passed,00:00:00.0745421
+Jarvis.Tests.Phase1Tests.Gemini_live_setup_enables_low_res_vision_and_configurable_silence,Passed,00:00:00.0448718
+Jarvis.Tests.Phase1Tests.Live_screen_jpeg_capture_skips_unchanged_hash_or_returns_valid_jpeg,Passed,00:00:00.0884280
+Jarvis.Tests.PlanningTests.Delay_simulation_changes_nothing_and_names_what_slips,Passed,00:00:00.0391603
+Jarvis.Tests.PlanningTests.Dependencies_order_work_and_cycles_are_refused,Passed,00:00:00.0533055
+Jarvis.Tests.PlanningTests.Estimates_learn_from_measured_time,Passed,00:00:00.0368239
+Jarvis.Tests.PlanningTests.Impossible_deadline_is_reported_with_every_required_answer,Passed,00:00:00.0477675
+Jarvis.Tests.PlanningTests.Payment_is_never_received_without_evidence,Passed,00:00:00.0484335
+Jarvis.Tests.PlanningTests.Planner_is_fast_enough_to_run_on_every_change,Passed,00:00:00.0785455
+Jarvis.Tests.PlanningTests.Work_is_only_planned_inside_free_working_time,Passed,00:00:00.0306856
+"Jarvis.Tests.ReleaseTests.Check_address(seen: """", expected: False)",Passed,00:00:00.0029757
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""example.com/report"", expected: True)",Passed,00:00:00.0022333
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""http://example.com/report"", expected: False)",Passed,00:00:00.0014543
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""https://example.com.other.org/report"", expected: False)",Passed,00:00:00.0015226
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""https://example.com/report"", expected: True)",Passed,00:00:00.0016636
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""https://example.com/report2"", expected: False)",Passed,00:00:00.0021743
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""https://example.com/report?a=b"", expected: False)",Passed,00:00:00.0017739
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""https://example.com:8443/report"", expected: False)",Passed,00:00:00.0036818
+"Jarvis.Tests.ReleaseTests.Check_address(seen: ""https://example.com@other.org/report"", expected: False)",Passed,00:00:00.0016311
+Jarvis.Tests.ReleaseTests.Content_not_size_controls_verification,Passed,00:00:00.0190639
+Jarvis.Tests.ReleaseTests.Database_backup_includes_committed_WAL_data,Passed,00:00:00.0505801
+Jarvis.Tests.ReleaseTests.Desktop_is_exclusive_and_released,Passed,00:00:00.0047157
+Jarvis.Tests.ReleaseTests.Failure_after_confirmed_step_is_partial,Passed,00:00:00.7440489
+"Jarvis.Tests.ReleaseTests.Frame_check(original: 1, current: 0, seconds: 1, expected: False)",Passed,00:00:00.0016641
+"Jarvis.Tests.ReleaseTests.Frame_check(original: 1, current: 1, seconds: 0, expected: True)",Passed,00:00:00.0021035
+"Jarvis.Tests.ReleaseTests.Frame_check(original: 1, current: 1, seconds: 15, expected: True)",Passed,00:00:00.0025904
+"Jarvis.Tests.ReleaseTests.Frame_check(original: 1, current: 1, seconds: 16, expected: False)",Passed,00:00:00.0018163
+"Jarvis.Tests.ReleaseTests.Frame_check(original: 1, current: 2, seconds: 1, expected: False)",Passed,00:00:00.0020406
+"Jarvis.Tests.ReleaseTests.No_duplicate_write_when_response_missing(op: ""file_trash"")",Passed,00:00:00.2873563
+"Jarvis.Tests.ReleaseTests.No_duplicate_write_when_response_missing(op: ""file_write"")",Passed,00:00:00.2824123
+"Jarvis.Tests.ReleaseTests.No_duplicate_write_when_response_missing(op: ""terminal_run"")",Passed,00:00:00.2858313
+"Jarvis.Tests.ReleaseTests.No_duplicate_write_when_response_missing(op: ""type_text"")",Passed,00:00:00.2808239
+Jarvis.Tests.ReleaseTests.Owner_dashboard_commands_and_private_shutdown,Passed,00:00:00.1280763
+Jarvis.Tests.ReleaseTests.Restore_makes_an_independent_rollback_copy,Passed,00:00:00.1730934
+"Jarvis.Tests.ReleaseTests.Stop_in_three_languages(words: ""ruk jao abhi"")",Passed,00:00:00.0031782
+"Jarvis.Tests.ReleaseTests.Stop_in_three_languages(words: ""stop now"")",Passed,00:00:00.0023731
+"Jarvis.Tests.ReleaseTests.Stop_in_three_languages(words: ""अभी रुको"")",Passed,00:00:00.0020199
+"Jarvis.Tests.ReleaseTests.Stop_in_three_languages(words: ""बस करो"")",Passed,00:00:00.0016444
+"Jarvis.Tests.ReleaseTests.Stop_in_three_languages(words: ""रुक जाओ"")",Passed,00:00:00.0014790
+"Jarvis.Tests.ReleaseTests.Stop_in_three_languages(words: ""रोक दो"")",Passed,00:00:00.0017324
+"Jarvis.Tests.ReminderTextTests.Late_reminder_says_so_in_every_language(lang: ""en"", phrase: ""This was for"")",Passed,00:00:00.0006412
+"Jarvis.Tests.ReminderTextTests.Late_reminder_says_so_in_every_language(lang: ""hi"", phrase: ""के लिए था"")",Passed,00:00:00.0000440
+"Jarvis.Tests.ReminderTextTests.Late_reminder_says_so_in_every_language(lang: ""hinglish"", phrase: ""ke liye tha"")",Passed,00:00:00.0004088
+"Jarvis.Tests.ReminderTextTests.Reminder_is_set_for_the_day_that_was_said(said: ""kal mujhe at 5 yaad dilana chai"", day: 19, hour: 17)",Passed,00:00:00.0011990
+"Jarvis.Tests.ReminderTextTests.Reminder_is_set_for_the_day_that_was_said(said: ""remind me at 7 to call Riya"", day: 18, hour: 19)",Passed,00:00:00.0001371
+"Jarvis.Tests.ReminderTextTests.Reminder_is_set_for_the_day_that_was_said(said: ""remind me to buy 2 markers at 5pm"", day: 18, hour: 17)",Passed,00:00:00.0005019
+"Jarvis.Tests.ReminderTextTests.Reminder_is_set_for_the_day_that_was_said(said: ""remind me tomorrow at 7 to call Riya"", day: 19, hour: 7)",Passed,00:00:00.0008875
+Jarvis.Tests.SceneTests.Briefing_says_only_what_is_true,Passed,00:00:00.0325008
+Jarvis.Tests.SceneTests.Untrusted_scenes_are_trimmed_or_refused,Passed,00:00:00.0243772
+Jarvis.Tests.SelfLearnerTests.Daily_markdown_log_records_turns_and_skips_secrets,Passed,00:00:00.0652855
+Jarvis.Tests.SelfLearnerTests.Instant_preference_capture_persists_hindi_language_and_writes_memory_md,Passed,00:00:00.0752476
+Jarvis.Tests.SelfLearnerTests.Remember_phrase_saves_fact_and_blocks_secrets,Passed,00:00:00.0789380
+Jarvis.Tests.ServiceTests.A_habit_is_noticed_only_after_three_different_days,Passed,00:00:00.0924214
+Jarvis.Tests.ServiceTests.A_hostile_mail_cannot_make_the_model_act,Passed,00:00:00.1049237
+"Jarvis.Tests.ServiceTests.A_long_answer_is_shown_complete_under_a_headline_that_fits(answer: ""Choose the first plan. It saves a day."", head: ""Choose the first plan."")",Passed,00:00:00.0611650
+"Jarvis.Tests.ServiceTests.A_long_answer_is_shown_complete_under_a_headline_that_fits(answer: ""Film both. It saves a day."", head: ""Film both. It saves a day."")",Passed,00:00:00.0447700
+"Jarvis.Tests.ServiceTests.A_long_answer_is_shown_complete_under_a_headline_that_fits(answer: ""I recommend posting three shorts a week initially ""···, head: ""I recommend posting three shorts a week initially."")",Passed,00:00:00.0487333
+Jarvis.Tests.ServiceTests.A_phrase_can_stand_for_several_commands_and_only_for_understood_ones,Passed,00:00:00.1061076
+Jarvis.Tests.ServiceTests.A_repeating_model_is_stopped,Passed,00:00:00.0758047
+Jarvis.Tests.ServiceTests.A_task_can_be_added_finished_and_both_undone,Passed,00:00:00.1070135
+Jarvis.Tests.ServiceTests.A_workflow_waits_for_approval_and_stops_when_something_fails,Passed,00:00:00.0762668
+Jarvis.Tests.ServiceTests.An_approval_does_not_survive_a_restart_as_a_blank_cheque,Passed,00:00:00.1126719
+Jarvis.Tests.ServiceTests.Another_provider_takes_over_and_private_work_never_leaves,Passed,00:00:00.0783649
+Jarvis.Tests.ServiceTests.Capacity_is_answered_by_planning,Passed,00:00:00.1468344
+Jarvis.Tests.ServiceTests.Fast_commands_never_touch_a_model,Passed,00:00:00.1048082
+"Jarvis.Tests.ServiceTests.Pages_inside_the_home_network_are_out_of_reach(url: ""file:///c:/windows/win.ini"")",Passed,00:00:00.0511109
+"Jarvis.Tests.ServiceTests.Pages_inside_the_home_network_are_out_of_reach(url: ""http://127.0.0.1:8080/"")",Passed,00:00:00.0644382
+"Jarvis.Tests.ServiceTests.Pages_inside_the_home_network_are_out_of_reach(url: ""http://192.168.1.1/"")",Passed,00:00:00.1535371
+"Jarvis.Tests.ServiceTests.Pages_inside_the_home_network_are_out_of_reach(url: ""http://[::1]/"")",Passed,00:00:00.0717538
+Jarvis.Tests.ServiceTests.Paid_work_is_refused_while_the_budget_is_zero,Passed,00:00:00.0531865
+Jarvis.Tests.ServiceTests.Pressing_needs_approval_from_a_model_and_a_yes_runs_only_that,Passed,00:00:00.0615805
+Jarvis.Tests.ServiceTests.Reasoning_is_deep_only_when_the_request_needs_it,Passed,00:00:00.0618961
+Jarvis.Tests.ServiceTests.Secrets_are_encrypted_on_disk,Passed,00:00:00.1098725
+Jarvis.Tests.ServiceTests.Silence_is_cut_without_clipping_speech,Passed,00:00:00.0831962
+Jarvis.Tests.ServiceTests.Stop_interrupts_a_running_thought,Passed,00:00:00.1185116
+Jarvis.Tests.ServiceTests.The_model_acts_through_tools_and_several_steps,Passed,00:00:00.0742438
+Jarvis.Tests.ServiceTests.What_you_state_is_remembered_after_a_restart_and_can_be_corrected,Passed,00:00:00.1460617
+Jarvis.Tests.ServiceTests.With_no_model_it_says_so_and_commands_still_work,Passed,00:00:00.0868950
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""budget"", name: ""Budget 2026 final (3)"", fits: True)",Passed,00:00:00.0480546
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""class 10 paper pattern"", name: ""9th FA2 Exam Paper Pattern 2026"", fits: False)",Passed,00:00:00.0571475
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""class ninth paper pattern"", name: ""9th FA2 Exam Paper Pattern 2026"", fits: True)",Passed,00:00:00.0423445
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""electricity bill november"", name: ""Electricity_Bill_Nov-2026"", fits: True)",Passed,00:00:00.0450206
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""holiday photo"", name: ""9th FA2 Exam Paper Pattern 2026"", fits: False)",Passed,00:00:00.0411595
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""sponsor wali invoice"", name: ""INV-204 sponsor"", fits: True)",Passed,00:00:00.1138196
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""नाइंथ क्लास की पेपर पैटर्न वाली पीडीएफ"", name: ""9th FA2 Exam Paper Pattern 2026"", fits: True)",Passed,00:00:00.0643113
+"Jarvis.Tests.SightTests.A_file_is_known_from_a_rough_description(said: ""मेरी रिज्यूमे वाली फाइल"", name: ""Resume_final"", fits: True)",Passed,00:00:00.0490311
+"Jarvis.Tests.SightTests.A_loose_description_fits_the_right_title(said: ""iphone battery test"", title: ""iPhone 18 Pro: the battery test nobody asked for"", least: 0.90000000000000002)",Passed,00:00:00.0473710
+"Jarvis.Tests.SightTests.A_loose_description_fits_the_right_title(said: ""skydive wala video"", title: ""OPEN Skydive | We jumped from 15,000 ft"", least: 0.68000000000000005)",Passed,00:00:00.0572942
+"Jarvis.Tests.SightTests.A_loose_description_fits_the_right_title(said: ""subscribe"", title: ""Subscribe to TechNews"", least: 0.68000000000000005)",Passed,00:00:00.0537522
+"Jarvis.Tests.SightTests.A_loose_description_fits_the_right_title(said: ""the skydiving video"", title: ""OPEN Skydive | We jumped from 15,000 ft"", least: 0.68000000000000005)",Passed,00:00:00.0441733
+"Jarvis.Tests.SightTests.A_loose_description_fits_the_right_title(said: ""स्काईडाइव वाला वीडियो"", title: ""OPEN Skydive | We jumped from 15,000 ft"", least: 0.68000000000000005)",Passed,00:00:00.0449335
+"Jarvis.Tests.SightTests.A_loose_description_fits_the_right_title(said: ""स्काईडाइविंग"", title: ""Skydiving in Dubai, first time ever"", least: 0.68000000000000005)",Passed,00:00:00.0651549
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""don't open WhatsApp"", mode: None, foreign: False, may: False)",Passed,00:00:00.0518016
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""open the last PDF in WhatsApp"", mode: Meeting, foreign: False, may: False)",Passed,00:00:00.0604710
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""open the last PDF in WhatsApp"", mode: None, foreign: False, may: True)",Passed,00:00:00.0563440
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""open the last PDF in WhatsApp"", mode: Privacy, foreign: False, may: False)",Passed,00:00:00.0643167
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""open the last PDF in WhatsApp"", mode: Recording, foreign: False, may: False)",Passed,00:00:00.0597745
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""summarise this page"", mode: None, foreign: False, may: False)",Passed,00:00:00.0562869
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""what does WhatsApp say"", mode: None, foreign: False, may: True)",Passed,00:00:00.0534821
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""what does WhatsApp say"", mode: None, foreign: True, may: False)",Passed,00:00:00.0578789
+"Jarvis.Tests.SightTests.A_minimised_app_comes_up_only_on_the_owners_word(said: ""व्हाट्सएप में ये पीडीएफ खोलो"", mode: None, foreign: False, may: True)",Passed,00:00:00.0494582
+Jarvis.Tests.SightTests.An_app_that_does_not_answer_is_given_up_after_a_moment,Passed,00:00:00.3576319
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""PDF पर व्यू पे दबा"", label: ""View"", kind: ""button"", done: True)",Passed,00:00:00.0525524
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""accept all पे क्लिक कर"", label: ""Accept all"", kind: ""button"", done: True)",Passed,00:00:00.0608398
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""click on View"", label: ""View"", kind: ""button"", done: True)",Passed,00:00:00.0648492
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""click on buy now"", label: ""Buy now"", kind: ""button"", done: False)",Passed,00:00:00.0626680
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""delete पे क्लिक कर"", label: ""Delete"", kind: ""menu item"", done: False)",Passed,00:00:00.0621545
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""send कर दे"", label: ""Send"", kind: ""button"", done: False)",Passed,00:00:00.0526198
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""that was nice"", label: ""View"", kind: ""button"", done: False)",Passed,00:00:00.0774201
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""इसको खोल"", label: ""Accept all"", kind: ""button"", done: False)",Passed,00:00:00.0643768
+"Jarvis.Tests.SightTests.An_order_is_done_without_asking_unless_it_cannot_be_taken_back(said: ""उस चैट को खोल दे"", label: ""+91 98765 43210"", kind: ""item"", done: True)",Passed,00:00:00.0599829
+"Jarvis.Tests.SightTests.And_does_not_fit_the_wrong_one(said: ""the skydiving video"", title: ""Cooking a biryani for 50 people"")",Passed,00:00:00.0497962
+"Jarvis.Tests.SightTests.And_does_not_fit_the_wrong_one(said: ""the skydiving video"", title: ""Sky sports highlights"")",Passed,00:00:00.0515079
+"Jarvis.Tests.SightTests.And_does_not_fit_the_wrong_one(said: ""स्काईडाइव वाला वीडियो"", title: ""Skincare routine for winter"")",Passed,00:00:00.0442195
+Jarvis.Tests.SightTests.Asking_for_a_press_is_told_apart_from_talking,Passed,00:00:00.0550604
+Jarvis.Tests.SightTests.The_Sharingan_stays_on_until_it_is_switched_off_and_no_model_is_asked,Passed,00:00:00.1010239
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""I need deep focus music"", on: null)",Passed,00:00:00.0629871
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""Jarvis, turn on your Mangekyou Sharingan"", on: True)",Passed,00:00:00.0597178
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""Mangekyou Sharingan mode on"", on: True)",Passed,00:00:00.0553437
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""Sharingan"", on: True)",Passed,00:00:00.0693458
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""Shining on mode on."", on: True)",Passed,00:00:00.0552262
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""activate sharingan"", on: True)",Passed,00:00:00.0644797
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""apna mangekyu sharingan chalu kar"", on: True)",Passed,00:00:00.0587934
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""deep focus mode off"", on: False)",Passed,00:00:00.0742859
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""deep focus on"", on: True)",Passed,00:00:00.0784516
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""mangekyo sharingan"", on: True)",Passed,00:00:00.0538039
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""play a video about the sharingan"", on: null)",Passed,00:00:00.0745229
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""remind me to draw the mangekyou sharingan tomorrow"", on: null)",Passed,00:00:00.0586444
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""share the screen"", on: null)",Passed,00:00:00.0665842
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""sharingan mode band karo"", on: False)",Passed,00:00:00.0711073
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""sharingan mode on karo"", on: True)",Passed,00:00:00.0764600
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""sharingan off"", on: False)",Passed,00:00:00.0608379
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""the sun is shining on the desk"", on: null)",Passed,00:00:00.0472480
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""turn off deep focus"", on: False)",Passed,00:00:00.0539429
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""turn off the Mangekyou Sharingan"", on: False)",Passed,00:00:00.0544301
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""turn on quiet mode"", on: null)",Passed,00:00:00.0584432
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""turn on sharing mode"", on: null)",Passed,00:00:00.0699541
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""what is the sharingan"", on: null)",Passed,00:00:00.0526144
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""इताची का शारिंगन, मांगेक्यो शारिंगन मोड ऑन।"", on: True)",Passed,00:00:00.0571647
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""मांगे क्यों शारिंगन मोड ऑन"", on: True)",Passed,00:00:00.0767609
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""मांगेक्यू शारिंगान मोड ऑन कर"", on: True)",Passed,00:00:00.0508213
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""मांगेक्यो शारिंगन मोड ऑफ"", on: False)",Passed,00:00:00.0685362
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""शारिंगन ऑन करो"", on: True)",Passed,00:00:00.0486862
+"Jarvis.Tests.SightTests.The_Sharingan_switch_is_heard_however_it_is_spelt(said: ""शारिंगन बंद करो"", on: False)",Passed,00:00:00.0620425
+Jarvis.Tests.SightTests.The_kind_and_place_of_a_file_are_heard,Passed,00:00:00.0662869
+Jarvis.Tests.SightTests.The_owners_own_words_are_enough_and_never_more_than_the_owner_set,Passed,00:00:00.0612984
+Jarvis.Tests.SightTests.Two_equal_answers_are_a_question_and_the_best_one_wins,Passed,00:00:00.0540091
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Accept all"", kind: ""button"", risky: True)",Passed,00:00:00.0484157
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Buy now"", kind: ""button"", risky: True)",Passed,00:00:00.0611006
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Delete"", kind: ""menu item"", risky: True)",Passed,00:00:00.0491078
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Display settings"", kind: ""button"", risky: False)",Passed,00:00:00.0526760
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Don't buy this phone before you watch this"", kind: ""link"", risky: False)",Passed,00:00:00.0506879
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Home"", kind: ""link"", risky: False)",Passed,00:00:00.0624997
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Log out"", kind: ""link"", risky: True)",Passed,00:00:00.0485899
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""OPEN Skydive | We jumped from 15,000 ft"", kind: ""link"", risky: False)",Passed,00:00:00.0702429
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Place order"", kind: ""button"", risky: True)",Passed,00:00:00.0992217
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Play"", kind: ""button"", risky: False)",Passed,00:00:00.0519178
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Post"", kind: ""button"", risky: True)",Passed,00:00:00.0502365
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""Subscribe now"", kind: ""button"", risky: True)",Passed,00:00:00.0668117
+"Jarvis.Tests.SightTests.Weighty_buttons_are_recognised(label: ""हटाएं"", kind: ""button"", risky: True)",Passed,00:00:00.0646209
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""click on the second video"", name: ""click"", slot: ""label"", value: ""second video"")",Passed,00:00:00.0657949
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""keep scrolling"", name: ""scroll"", slot: ""keep"", value: ""scrolling"")",Passed,00:00:00.0575728
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""meri screen dekho"", name: ""look"", slot: null, value: null)",Passed,00:00:00.0581242
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""neeche scroll karo"", name: ""scroll"", slot: ""dir"", value: ""neeche"")",Passed,00:00:00.0645585
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""open the skydiving video"", name: ""pick"", slot: ""q"", value: ""skydiving"")",Passed,00:00:00.0632038
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""pause the video"", name: ""media.pause"", slot: null, value: null)",Passed,00:00:00.0665955
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""play the latest video from MKBHD"", name: ""youtube"", slot: ""channel"", value: ""MKBHD"")",Passed,00:00:00.0664344
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""play the skydiving video"", name: ""pick"", slot: ""q"", value: ""skydiving"")",Passed,00:00:00.0552714
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""scroll down until you see the comments"", name: ""scroll"", slot: ""until"", value: ""comments"")",Passed,00:00:00.0660570
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""scroll karo"", name: ""scroll"", slot: null, value: null)",Passed,00:00:00.0677608
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""scroll"", name: ""scroll"", slot: null, value: null)",Passed,00:00:00.0616267
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""skydive wala video chala do"", name: ""pick"", slot: ""q"", value: ""skydive"")",Passed,00:00:00.0701225
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""skydive wale video pe click karo"", name: ""click"", slot: ""label"", value: ""skydive wale video"")",Passed,00:00:00.0672427
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""stop scrolling"", name: ""stop"", slot: null, value: null)",Passed,00:00:00.0687285
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""what do you see"", name: ""look"", slot: null, value: null)",Passed,00:00:00.0654932
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""ओपन स्काईडाइव वाला वीडियो प्ले कर"", name: ""pick"", slot: ""q"", value: ""स्काईडाइव"")",Passed,00:00:00.0675043
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""खुद से स्क्रॉल करते रहो"", name: ""scroll"", slot: ""keep"", value: ""स्क्रॉल"")",Passed,00:00:00.0578227
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""थोड़ा नीचे स्क्रॉल करो"", name: ""scroll"", slot: ""dir"", value: ""नीचे"")",Passed,00:00:00.0579665
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""बंद हो जा"", name: ""rest"", slot: null, value: null)",Passed,00:00:00.0608352
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""स्काईडाइव वाले वीडियो पर क्लिक करो"", name: ""click"", slot: ""label"", value: ""स्काईडाइव वाले वीडियो"")",Passed,00:00:00.0679440
+"Jarvis.Tests.SightTests.What_is_said_about_the_screen_is_understood(said: ""स्क्रॉल कर"", name: ""scroll"", slot: null, value: null)",Passed,00:00:00.0594486
+Jarvis.Tests.SightTests.Words_still_count_just_after_the_turn_ends,Passed,00:00:00.0498813
+"Jarvis.Tests.SightTests.Yes_and_close_are_understood_the_way_the_owner_says_them(said: ""chrome off kar de"", want: ""window"")",Passed,00:00:00.0650897
+"Jarvis.Tests.SightTests.Yes_and_close_are_understood_the_way_the_owner_says_them(said: ""अनुमति है"", want: ""approve"")",Passed,00:00:00.0727233
+"Jarvis.Tests.SightTests.Yes_and_close_are_understood_the_way_the_owner_says_them(said: ""क्रोम ऑफ कर दे"", want: ""window"")",Passed,00:00:00.0682745
+"Jarvis.Tests.SightTests.Yes_and_close_are_understood_the_way_the_owner_says_them(said: ""क्रोम बंद कर दे"", want: ""window"")",Passed,00:00:00.0666862
+"Jarvis.Tests.SightTests.Yes_and_close_are_understood_the_way_the_owner_says_them(said: ""मेरी सहमति है"", want: ""approve"")",Passed,00:00:00.0595422
+"Jarvis.Tests.SightTests.Yes_and_close_are_understood_the_way_the_owner_says_them(said: ""मैंने कहा अनुमति है"", want: ""approve"")",Passed,00:00:00.0670645
+Jarvis.Tests.SkillWorkshopTests.Deduplication_approvals_playback_and_claims_regressions,Passed,00:00:00.0516447
+Jarvis.Tests.SkillWorkshopTests.Default_skills_include_superhuman_pc_operator_and_core_playbooks,Passed,00:00:00.0478760
+Jarvis.Tests.SkillWorkshopTests.File_write_and_file_read_create_and_verify_code_inside_projects,Passed,00:00:00.0681920
+Jarvis.Tests.SkillWorkshopTests.Save_read_match_and_delete_skill_round_trip,Passed,00:00:00.0805120
+Jarvis.Tests.SkillWorkshopTests.Skill_workshop_rejects_secrets_and_registers_tools,Passed,00:00:00.0436183
+Jarvis.Tests.SkillWorkshopTests.Terminal_run_blocks_foreign_content_and_requires_guardian_approval,Passed,00:00:00.0667338
+Jarvis.Tests.SpokenTimeTests.Hinglish_alarm_is_understood,Passed,00:00:00.0004528
+"Jarvis.Tests.SpokenTimeTests.Ordinary_words_are_not_month_names(said: ""buy 2 markers"")",Passed,00:00:00.0003012
+"Jarvis.Tests.SpokenTimeTests.Ordinary_words_are_not_month_names(said: ""clear 10 junk files"")",Passed,00:00:00.0000149
+"Jarvis.Tests.SpokenTimeTests.Ordinary_words_are_not_month_names(said: ""finish 2 separate edits"")",Passed,00:00:00.0000385
+"Jarvis.Tests.SpokenTimeTests.Ordinary_words_are_not_month_names(said: ""order 3 decorations"")",Passed,00:00:00.0000197
+"Jarvis.Tests.SpokenTimeTests.Ordinary_words_are_not_month_names(said: ""read 4 novels"")",Passed,00:00:00.0005465
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""5 baje call"", day: 18, hour: 17, title: ""call"")",Passed,00:00:00.0000431
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""aaj raat 2 baje backup"", day: 19, hour: 2, title: ""backup"")",Passed,00:00:00.0000208
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""kal subah 6 baje uthna"", day: 19, hour: 6, title: ""uthna"")",Passed,00:00:00.0055964
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""raat 10 baje dawai"", day: 18, hour: 22, title: ""dawai"")",Passed,00:00:00.0001058
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""raat ko 12 baje backup"", day: 19, hour: 0, title: ""backup"")",Passed,00:00:00.0000714
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""shaam 5 baje chai"", day: 18, hour: 17, title: ""chai"")",Passed,00:00:00.0000219
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""tonight 10 baje call"", day: 18, hour: 22, title: ""call"")",Passed,00:00:00.0012845
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""कल सुबह 6 बजे जिम"", day: 19, hour: 6, title: ""जिम"")",Passed,00:00:00.0000292
+"Jarvis.Tests.SpokenTimeTests.Part_of_the_day_decides_the_hour(said: ""रात 11 बजे सोना"", day: 18, hour: 23, title: ""सोना"")",Passed,00:00:00.0000188
+"Jarvis.Tests.SpokenTimeTests.Real_dates_still_work(said: ""3 sept review"", month: 9, day: 3)",Passed,00:00:00.0000111
+"Jarvis.Tests.SpokenTimeTests.Real_dates_still_work(said: ""pay on 5th December"", month: 12, day: 5)",Passed,00:00:00.0003115
+"Jarvis.Tests.SpokenTimeTests.Real_dates_still_work(said: ""review on jan 4"", month: 1, day: 4)",Passed,00:00:00.0004356
+"Jarvis.Tests.SpokenTimeTests.Real_dates_still_work(said: ""submit 12 march"", month: 3, day: 12)",Passed,00:00:00.0000191
+Jarvis.Tests.TurboTests.Emergency_stop_blocks_clipboard_write_and_batch_actions,Passed,00:00:00.0778396
+Jarvis.Tests.TurboTests.New_autonomous_tools_are_registered_and_properly_classified,Passed,00:00:00.0665183
+Jarvis.Tests.TurboTests.System_info_and_windows_list_tools_execute_fast,Passed,00:00:00.1220495
+Jarvis.Tests.TurboTests.System_snapshot_returns_valid_machine_telemetry,Passed,00:00:00.0901396

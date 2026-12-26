@@ -27,6 +27,7 @@ public interface IVoice
 /// <summary>Everything that exists once. Each part can be tested alone; this only introduces them to each other.</summary>
 public sealed class Kernel : IDisposable
 {
+    internal InputOwner Input { get; } = new();
     public IClock Clock { get; }
     public string DataDir { get; }
     public Db Db { get; }
@@ -115,7 +116,7 @@ public sealed class Kernel : IDisposable
 
     // ---- requests from the overlay, the command line and the settings window
     public void On(string method, Func<JsonElement, Task<object?>> f) => _calls[method] = f;
-    async Task<object?> Handle(string method, JsonElement a) => _calls.TryGetValue(method, out var f) ? await f(a) : throw new KeyNotFoundException($"Unknown request “{method}”.");
+    internal async Task<object?> Handle(string method, JsonElement a) => _calls.TryGetValue(method, out var f) ? await f(a) : throw new KeyNotFoundException($"Unknown request “{method}”.");
 
     public void Dispose() { Camera.Dispose(); Agents.Dispose(); Pipe.Dispose(); Local.Dispose(); Db.Dispose(); }
 }

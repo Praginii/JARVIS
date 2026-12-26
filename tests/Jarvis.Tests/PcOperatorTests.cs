@@ -22,6 +22,9 @@ public sealed class PcOperatorTests : IDisposable
         Assert.Equal(300, s.X1);
         Assert.Equal(550, s.Y2);
         Assert.Equal("first", s.VerifyPrev);
+        var wrong = s with { VerifyPrev = "wrong" };
+        Assert.Equal("wrong", PcOperator.ParseStep(Json.Write(wrong)).VerifyPrev);
+        Assert.Empty(PcOperator.ParseStep("""{"action":"done"}""").VerifyPrev);
 
         var dbl = PcOperator.ParseStep("{\"thought\":\"Open folder icon\",\"verify_prev\":\"first\",\"action\":\"double_click_at\",\"button\":\"double\",\"x\":38,\"y\":25,\"x1\":0,\"y1\":0,\"x2\":0,\"y2\":0}");
         Assert.Equal("double_click_at", dbl.Action);
@@ -57,7 +60,48 @@ public sealed class PcOperatorTests : IDisposable
         Assert.True(res.Ok);
         Assert.Equal("done", res.Status);
         Assert.Equal(3, executed.Count);
-        Assert.Contains(k.Skills.List(), s => s.Source == "verified-recipe");
+        var recipe = Assert.Single(k.Skills.List(), s => s.Source == "verified-recipe");
+        Assert.DoesNotContain("Text", recipe.Body);
+        Assert.Contains("Black", recipe.Body);
+        Assert.Contains("Drag", recipe.Body);
+    }
+
+    [Theory]
+    [InlineData("wrong", "Done.", false)]
+    [InlineData("first", "Done.", false)]
+    [InlineData("ok", "NOT DONE. Window missing.", false)]
+    [InlineData("ok", "NOT DONE. Window missing.", true)]
+    [InlineData("wrong", "Done.", true)]
+    [InlineData("ok", "", false)]
+    public async Task Operator_rejects_unverified_completion(string verdict, string result, bool wait)
+    {
+        var steps = new Queue<PcStep>();
+        steps.Enqueue(new("Attempt", "first", "click_at", X: 30, Y: 30));
+        if (wait) steps.Enqueue(new("Settle", verdict, "wait", Ms: 150));
+        steps.Enqueue(new("Finished", wait ? "ok" : verdict, "done"));
+        var res = await k.Operator.RunAsync(
+            "Open report viewer",
+            capture: (_, _) => Task.FromResult<(byte[]?, string, string, nint)>(([1], "", "app", 0)),
+            decide: (_, _, _) => Task.FromResult(Json.Write(steps.Dequeue())),
+            execute: (_, _, _, _, _) => Task.FromResult(result));
+
+        Assert.False(res.Ok);
+        Assert.Equal("failed", res.Status);
+        Assert.DoesNotContain(k.Skills.List(), s => s.Source == "verified-recipe");
+    }
+
+    [Theory]
+    [InlineData(true, "", true)]
+    [InlineData(false, "Report viewer", true)]
+    [InlineData(false, "", false)]
+    public async Task Already_complete_needs_screen_evidence(bool image, string controls, bool expected)
+    {
+        var res = await k.Operator.RunAsync(
+            "Open report viewer",
+            capture: (_, _) => Task.FromResult<(byte[]?, string, string, nint)>((image ? new byte[] { 1 } : null, controls, "app", 0)),
+            decide: (_, _, _) => Task.FromResult(Json.Write(new PcStep("Already open", "first", "done"))),
+            execute: (_, _, _, _, _) => throw new InvalidOperationException("Unexpected action"));
+        Assert.Equal(expected, res.Ok);
     }
 
     [Fact]

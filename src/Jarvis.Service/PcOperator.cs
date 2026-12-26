@@ -9,7 +9,7 @@ namespace Jarvis.Service;
 
 public sealed record PcStep(
     string Thought,
-    string VerifyPrev,
+    [property: System.Text.Json.Serialization.JsonPropertyName("verify_prev")] string VerifyPrev,
     string Action,
     string? App = null,
     string? Url = null,
@@ -35,7 +35,7 @@ public sealed record PcStep(
 
 public sealed record PcTaskResult(
     bool Ok,
-    string Status,      // done | approval | failed | cancelled | max_steps
+    string Status,      // done | approval | partial | unverified | failed | cancelled | max_steps
     string Summary,
     int Steps,
     IReadOnlyList<string> Trail,
@@ -100,7 +100,7 @@ public sealed class PcOperator(Kernel k)
         var e = doc.RootElement;
         return new PcStep(
             Thought: e.Str("thought") ?? "",
-            VerifyPrev: e.Str("verify_prev") ?? "first",
+            VerifyPrev: e.Str("verify_prev") ?? "",
             Action: (e.Str("action") ?? "fail").Trim().ToLowerInvariant(),
             App: e.Str("app"),
             Url: e.Str("url"),
@@ -125,6 +125,10 @@ public sealed class PcOperator(Kernel k)
             Summary: e.Str("summary"));
     }
 
+    string _progress = "Idle";
+    public string Progress => Volatile.Read(ref _progress);
+    sealed class Reset(Action action) : IDisposable { public void Dispose() => action(); }
+
     public async Task<PcTaskResult> RunAsync(
         string goal,
         string? app = null,
@@ -141,6 +145,13 @@ public sealed class PcOperator(Kernel k)
         maxSteps = Math.Clamp(maxSteps, 1, HardMaxSteps);
 
         run ??= new Run { Words = goal };
+        using var claim = k.Input.TryEnter(run);
+        if (claim == null) return new(false, "failed", "Another task controls the desktop.", 0, []);
+        if (k.Guardian.Halted) return new(false, "cancelled", "Emergency stop is active.", 0, []);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(c, k.Guardian.Stop);
+        c = stop.Token;
+        c.ThrowIfCancellationRequested();
+        using var reset = new Reset(() => Volatile.Write(ref _progress, "Idle"));
         run.Seen(goal);
         if (string.IsNullOrWhiteSpace(run.Words)) run.Words = goal;
 
@@ -158,7 +169,10 @@ public sealed class PcOperator(Kernel k)
         string? lastResult = null;
         string? lastError = null;
         PcStep? pendingZoom = null;
-        int realActions = 0;
+        // A wait or zoom must never replace the outcome of a failed operation.
+        bool actionRejected = false;
+        string? pendingRecipeStep = null;
+        var verifiedSteps = new List<string>();
 
         var head = goal.Length > 58 ? goal[..56].TrimEnd() + "…" : goal;
         k.Core("deep", "Planning & inspecting screen");
@@ -173,6 +187,7 @@ public sealed class PcOperator(Kernel k)
                 hudItems.Add($"Open {app}");
                 k.Steps(head, hudItems, 0, "working");
                 lastResult = await tools["app_open"].Run(Json.Element(new { app }), c);
+                actionRejected = Rejected(lastResult);
                 await Task.Delay(500, c);
             }
             else if (!openWin.Minimized)
@@ -189,6 +204,9 @@ public sealed class PcOperator(Kernel k)
             if (k.Guardian.Halted) return new(false, "cancelled", "Emergency stop is active.", i, trail);
 
             // 1. Capture real screen state (grid or requested zoom crop + UIA labels).
+            Volatile.Write(ref _progress, $"Checking screen · Step {i+1} of up to {maxSteps}");
+            var capturedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            var frameWindow = capture == null ? Desk.Working() : null;
             var cap = capture != null
                 ? await capture(pendingZoom, c)
                 : await DefaultCaptureAsync(pendingZoom, goal, c);
@@ -265,18 +283,44 @@ public sealed class PcOperator(Kernel k)
                 return new(false, "failed", $"Thinking model failed during step {i + 1}: {e.Message}", i, trail);
             }
 
-            Log.Info($"pc_task [{i + 1}/{maxSteps}] prev={step.VerifyPrev} action={step.Action} | {step.Thought}");
+            Log.Info($"pc_task [{i + 1}/{maxSteps}] prev={step.VerifyPrev} action={step.Action}");
+
+            c.ThrowIfCancellationRequested();
+            if (k.Guardian.Halted)
+            {
+                k.Core("close");
+                return new(false, "cancelled", "Emergency stop is active.", i, trail);
+            }
+
+            // The next frame verifies only the immediately preceding action.
+            bool hasFrame = cap.Jpeg is { Length: > 0 } || !string.IsNullOrWhiteSpace(cap.UiaSummary);
+            bool confirmed = hasFrame && step.VerifyPrev == "ok";
+            if (pendingRecipeStep != null)
+            {
+                if (!confirmed) actionRejected = true;
+                if (!actionRejected) verifiedSteps.Add(pendingRecipeStep);
+                pendingRecipeStep = null;
+            }
 
             // 3. Completion / failure exit checks.
             if (step.Action == "done")
             {
                 var summary = string.IsNullOrWhiteSpace(step.Summary) ? step.Thought : step.Summary.Trim();
-                if (realActions == 0 && step.VerifyPrev == "first")
+                bool alreadyComplete = i == 0 && hasFrame && step.VerifyPrev == "first";
+                if (actionRejected || !(alreadyComplete || (i > 0 && confirmed)))
+                {
+                    k.Steps(head, hudItems, Math.Max(0, hudItems.Count - 1), "failed");
+                    k.Sound("error");
+                    k.Core("close");
+                    var status = verifiedSteps.Count > 0 ? "partial" : actionRejected ? "failed" : "unverified";
+                    return new(false, status, "Could not verify the requested result on screen.", i + 1, trail);
+                }
+                if (alreadyComplete)
                     summary = string.IsNullOrWhiteSpace(summary) ? "Already complete on screen." : summary;
                 k.Steps(head, hudItems.Count > 0 ? hudItems : [summary], hudItems.Count > 0 ? hudItems.Count : 1, "done");
                 k.Sound("done");
                 k.Core("close");
-                if (realActions >= 2) TrySaveVerifiedRecipe(goal, cap.ActiveApp, trail);
+                if (verifiedSteps.Count >= 2 && !run.Private && !run.Foreign && k.Settings.Get("learn.recipes", "true") != "false") TrySaveVerifiedRecipe(goal, cap.ActiveApp, verifiedSteps);
                 return new(true, "done", summary, i + 1, trail);
             }
             if (step.Action == "fail")
@@ -285,7 +329,7 @@ public sealed class PcOperator(Kernel k)
                 k.Steps(head, hudItems.Count > 0 ? hudItems : [summary], Math.Max(0, hudItems.Count - 1), "failed");
                 k.Sound("error");
                 k.Core("close");
-                return new(false, "failed", summary, i + 1, trail);
+                return new(false, verifiedSteps.Count > 0 ? "partial" : "failed", summary, i + 1, trail);
             }
             if (step.Action == "zoom")
             {
@@ -305,17 +349,35 @@ public sealed class PcOperator(Kernel k)
                 continue;
             }
 
+            // A repeated write may have succeeded despite a missing response. Never replay it blindly.
             // 4. Loop guard: break identical repeated actions cleanly.
-            var sig = $"{step.Action}|{step.Number}|{step.Label}|{step.X}|{step.Y}|{step.X1},{step.Y1}->{step.X2},{step.Y2}|{step.Keys}|{step.Text}|{step.Command}";
+            var sig = $"{step.Path}|{step.Url}|{step.Content}|{step.Action}|{step.Number}|{step.Label}|{step.X}|{step.Y}|{step.X1},{step.Y1}->{step.X2},{step.Y2}|{step.Keys}|{step.Text}|{step.Command}";
             seenSigs[sig] = seenSigs.GetValueOrDefault(sig) + 1;
+            if (seenSigs[sig] > 1 && step.Action is "file_trash" or "file_write" or "file_edit" or "terminal_run" or "type_text")
+            {
+                k.Core("close");
+                k.Steps(head, hudItems, Math.Max(0, hudItems.Count - 1), "failed");
+                return new(false, "failed", "A duplicate change was stopped. Check the existing result first.", i + 1, trail);
+            }
             if (seenSigs[sig] >= 3)
             {
-                lastError = $"You already tried `{sig}` twice without finishing. Pick a DIFFERENT approach (press_uia, zoom, hotkey, ctrl+z, or fail honestly).";
+                lastError = $"You already tried `{step.Action}` twice without finishing. Pick a DIFFERENT approach (press_uia, zoom, hotkey, ctrl+z, or fail honestly).";
                 continue;
             }
 
+            if (capture == null && Verification.NeedsFocus(step.Action) &&
+                (!Verification.SameTarget(cap.Handle, Desk.Working()?.Handle ?? 0,
+                    System.Diagnostics.Stopwatch.GetElapsedTime(capturedAt))
+                    || frameWindow != Desk.Working() || cap.Handle == 0))
+            {
+                k.Steps(head, hudItems, Math.Max(0, hudItems.Count - 1), "stopped");
+                k.Core("close");
+                return new(false, "cancelled", "The window changed or the frame expired. No input was sent.", i + 1, trail);
+            }
+
             // 5. Execute ONE action through Guardian/Tools.
-            var desc = DescribeStep(step);
+            var desc = step.Action == "type_text" ? "Type user-provided text" : DescribeStep(step);
+            Volatile.Write(ref _progress, $"{cap.ActiveApp} · {step.Action} · Step {i+1}");
             hudItems.Add(desc);
             k.Steps(head, hudItems, hudItems.Count - 1, "working");
             k.Core("step", desc);
@@ -332,7 +394,9 @@ public sealed class PcOperator(Kernel k)
                 lastResult = "NOT DONE. " + e.Message;
             }
 
-            realActions++;
+            actionRejected = Rejected(lastResult);
+            // Do not persist typed text or raw tool responses in learned steps.
+            pendingRecipeStep = step.Action == "type_text" ? "Type user-provided text" : desc;
             trail.Add($"{desc} => {(lastResult.Length > 110 ? lastResult[..108] + "…" : lastResult)}");
 
             if (lastResult.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase) || lastResult.StartsWith("NOT DONE YET", StringComparison.OrdinalIgnoreCase))
@@ -415,6 +479,13 @@ public sealed class PcOperator(Kernel k)
             _ => $"NOT DONE. Unknown operator action '{s.Action}'."
         };
     }
+
+    static bool Rejected(string result) =>
+        string.IsNullOrWhiteSpace(result)
+        || result.TrimStart().StartsWith("NOT DONE", StringComparison.OrdinalIgnoreCase)
+        || result.TrimStart().StartsWith("Sent, but not confirmed", StringComparison.OrdinalIgnoreCase)
+        || result.TrimStart().StartsWith("Failed", StringComparison.OrdinalIgnoreCase)
+        || result.TrimStart().StartsWith("Error:", StringComparison.OrdinalIgnoreCase);
 
     static string DescribeStep(PcStep s) => s.Action switch
     {

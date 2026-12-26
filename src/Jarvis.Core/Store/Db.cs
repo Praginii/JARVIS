@@ -18,6 +18,49 @@ public sealed class Db : IDisposable
         Migrate();
     }
 
+    public string Snapshot(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, $"jarvis-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
+        lock (_gate)
+        {
+            using var save = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = target, Pooling = false }.ToString());
+            save.Open();
+            _c.BackupDatabase(save);
+            using var verify = save.CreateCommand();
+            verify.CommandText = "PRAGMA quick_check";
+            if ((string?)verify.ExecuteScalar() != "ok") throw new InvalidDataException("Backup check failed.");
+        }
+        return target;
+    }
+
+    // Only used with a stopped core. Copy via SQLite, so WAL files are handled correctly.
+    public static string RestoreSnapshot(string data, string source)
+    {
+        var folder = Path.Combine(data, "backups");
+        if (!File.Exists(source) || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(source)),
+                Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)
+            || !Path.GetFileName(source).StartsWith("jarvis-", StringComparison.Ordinal)
+            || Path.GetExtension(source) != ".db" || File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint))
+            throw new InvalidDataException("Choose a local JARVIS snapshot.");
+        using var copy = new SqliteConnection(new SqliteConnectionStringBuilder
+            { DataSource = source, Pooling = false, Mode = SqliteOpenMode.ReadOnly }.ToString());
+        copy.Open();
+        using var check = copy.CreateCommand();
+        check.CommandText = "PRAGMA quick_check";
+        if ((string?)check.ExecuteScalar() != "ok") throw new InvalidDataException("Damaged backup.");
+        check.CommandText = "PRAGMA user_version";
+        if (Convert.ToInt32(check.ExecuteScalar()) != Schema.Steps.Length)
+            throw new InvalidDataException("The backup belongs to another database version.");
+        check.CommandText = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('ledger','settings','turns','approvals')";
+        if (Convert.ToInt32(check.ExecuteScalar()) != 4) throw new InvalidDataException("Not a JARVIS database.");
+        using var live = new Db(Path.Combine(data, "jarvis.db"));
+        var previous = live.Snapshot(folder);
+        copy.BackupDatabase(live._c);
+        live.Exec("UPDATE approvals SET status='cancelled' WHERE status='pending'");
+        return previous;
+    }
+
     void Migrate()
     {
         var v = Convert.ToInt32(Scalar("PRAGMA user_version"));
