@@ -103,6 +103,8 @@ public static class Desk
 {
     /// <summary>Windows that belong to JARVIS itself. Nothing in this library will press, type into or close them.</summary>
     public static HashSet<uint> Own { get; } = [(uint)Environment.ProcessId];
+    /// <summary>Top Y cutoff (pixels) to skip browser tab/address-bar chrome when use_dom=true.</summary>
+    public static int DomCutoffY(nint h) => Win.GetWindowRect(h, out var wr) ? wr.Top + (int)Math.Round(Math.Max(80, wr.Bottom - wr.Top) * 0.12) : 0;
     static readonly Dictionary<string, string> Described = [];
 
     public static List<Win32Window> All()

@@ -106,6 +106,28 @@ public static class Arrange
         Win.ShowWindow(h, 9); await Task.Delay(120, c); var i = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() }; if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref i)) return false; Win.GetWindowRect(h, out var o); var v = DwmGetWindowAttribute(h, 9, out var d, 16) == 0 ? d : o; int l = v.Left - o.Left, r = o.Right - v.Right, b = o.Bottom - v.Bottom, half = i.Work.W / 2;
         SetWindowPos(h, 0, (left ? i.Work.Left : i.Work.Left + half) - l, i.Work.Top, half + l + r, i.Work.H + b, 0x14); await Task.Delay(150, c); Win.GetWindowRect(h, out var n); return Math.Abs(n.Left + l - (left ? i.Work.Left : i.Work.Left + half)) < 8;
     }
+    /// <summary>Moves and/or resizes a window. Values 0..1000 are treated as normalized screen percentages; values &gt; 1000 as pixels.</summary>
+    public static async Task<bool> Place(nint h, int? x, int? y, int? w, int? hh, CancellationToken c = default)
+    {
+        Win.ShowWindow(h, 9); await Task.Delay(120, c);
+        var i = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref i)) return false;
+        Win.GetWindowRect(h, out var o);
+        var v = DwmGetWindowAttribute(h, 9, out var d, 16) == 0 ? d : o;
+        int l = v.Left - o.Left, r = o.Right - v.Right, b = o.Bottom - v.Bottom;
+        int ww = i.Work.W, wh = i.Work.H;
+        int MapX(int val) => val <= 1000 ? i.Work.Left + (int)Math.Round(val / 1000.0 * ww) : val;
+        int MapY(int val) => val <= 1000 ? i.Work.Top + (int)Math.Round(val / 1000.0 * wh) : val;
+        int MapW(int val) => Math.Clamp(val <= 1000 ? (int)Math.Round(val / 1000.0 * ww) : val, 240, ww);
+        int MapH(int val) => Math.Clamp(val <= 1000 ? (int)Math.Round(val / 1000.0 * wh) : val, 160, wh);
+        int targetW = w.HasValue ? MapW(w.Value) : (v.Right - v.Left);
+        int targetH = hh.HasValue ? MapH(hh.Value) : (v.Bottom - v.Top);
+        int targetX = x.HasValue ? Math.Clamp(MapX(x.Value), i.Work.Left, Math.Max(i.Work.Left, i.Work.Right - targetW)) : v.Left;
+        int targetY = y.HasValue ? Math.Clamp(MapY(y.Value), i.Work.Top, Math.Max(i.Work.Top, i.Work.Bottom - targetH)) : v.Top;
+        var ok = SetWindowPos(h, 0, targetX - l, targetY, targetW + l + r, targetH + b, 0x14);
+        await Task.Delay(150, c);
+        return ok;
+    }
     /// <summary>Shows the desktop, or brings everything back.</summary>
     public static Task<bool> Desktop(bool show) { var t = new TaskCompletionSource<bool>(); var th = new Thread(() => { try { dynamic s = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!; if (show) s.MinimizeAll(); else s.UndoMinimizeALL(); t.SetResult(true); } catch (Exception e) { t.SetException(e); } }); th.SetApartmentState(ApartmentState.STA); th.Start(); return t.Task; }
 }

@@ -137,4 +137,27 @@ public sealed class AgentHubTests : IDisposable
             try { Directory.Delete(folder, true); } catch (IOException) { }
         }
     }
+
+    [Fact]
+    public void Windows_mcp_upgrades_expose_marks_use_dom_window_place_and_safe_mcp_tools()
+    {
+        k.Settings.Set("mcp", "true", Origin.Owner);
+        var allTools = Tools.For(k, k.Assistant, "test", "en", new Run(), (_, _) => { }, _ => { }).ToDictionary(t => t.Name);
+        Assert.Contains("screen_marks", allTools.Keys);
+        Assert.Contains("use_dom", Json.Write(allTools["screen_look"].Parameters));
+        Assert.Contains("use_dom", Json.Write(allTools["screen_marks"].Parameters));
+        Assert.Contains("place", Json.Write(allTools["window"].Parameters));
+
+        var mcpNames = Tools.Agents(k).Select(t => t.Name).ToHashSet();
+        Assert.Contains("screen_look", mcpNames);
+        Assert.Contains("screen_marks", mcpNames);
+        Assert.Contains("windows_list", mcpNames);
+        Assert.Contains("file_list", mcpNames);
+        Assert.Contains("code_search", mcpNames);
+        Assert.Contains("file_read", mcpNames);
+        // Guardian safety: MCP never exposes raw shell, delete, or mouse/keyboard injection!
+        Assert.DoesNotContain("terminal_run", mcpNames);
+        Assert.DoesNotContain("file_trash", mcpNames);
+        Assert.DoesNotContain("click_at", mcpNames);
+    }
 }

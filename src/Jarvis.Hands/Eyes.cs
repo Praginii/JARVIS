@@ -216,6 +216,80 @@ public static class Ocr
     }
 
     /// <summary>
+    /// Set-of-Marks visual grounding overlay (inspired by CursorTouch/Windows-MCP Snapshot, MIT License).
+    /// Draws crisp color-coded bounding boxes and numbered badges directly on top of the live screenshot
+    /// so multimodal models can call press(number) with zero coordinate guessing.
+    /// </summary>
+    public static async Task<byte[]?> CaptureMarksJpeg(IReadOnlyList<(int Number, int X, int Y, int W, int H, string Kind)> marks, int maxWidth = 1280, double quality = 0.80, CancellationToken c = default, bool addYellowEdges = false)
+    {
+        int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
+        if (sw < 64 || sh < 64) return null;
+        var px = await Task.Run(() =>
+        {
+            var data = Grab(0, 0, sw, sh);
+            void SetPx(int x, int y, byte b, byte g, byte r)
+            {
+                if ((uint)x >= (uint)sw || (uint)y >= (uint)sh) return;
+                int i = (y * sw + x) * 4;
+                data[i] = b; data[i + 1] = g; data[i + 2] = r; data[i + 3] = 255;
+            }
+            void DrawPill(int bx, int by, string text, byte bgB, byte bgG, byte bgR)
+            {
+                int scale = 2;
+                int tw_ = text.Length * 4 * scale - scale, th_ = 5 * scale;
+                int ox = Math.Clamp(bx, 1, Math.Max(1, sw - tw_ - 6));
+                int oy = Math.Clamp(by, 1, Math.Max(1, sh - th_ - 5));
+                for (int yy = oy - 2; yy < oy + th_ + 2; yy++)
+                    for (int xx = ox - 2; xx < ox + tw_ + 2; xx++)
+                        SetPx(xx, yy, bgB, bgG, bgR);
+                for (int k = 0; k < text.Length; k++)
+                {
+                    var ch = text[k];
+                    if (ch is < '0' or > '9') continue;
+                    var glyph = GridGlyphs[ch - '0'];
+                    for (int row = 0; row < 5; row++)
+                        for (int col = 0; col < 3; col++)
+                            if (glyph[row * 3 + col] == '1')
+                                for (int sy = 0; sy < scale; sy++)
+                                    for (int sx = 0; sx < scale; sx++)
+                                        SetPx(ox + (k * 4 + col) * scale + sx, oy + row * scale + sy, 255, 255, 255);
+                }
+            }
+            if (addYellowEdges)
+            {
+                for (int g = 1; g < 10; g++)
+                {
+                    int val = g * 100;
+                    int gx = (int)Math.Round(sw * val / 1000.0);
+                    int gy = (int)Math.Round(sh * val / 1000.0);
+                    DrawGridLabel(data, sw, sh, gx, 14, val.ToString(), 2);
+                    DrawGridLabel(data, sw, sh, gx, sh - 14, val.ToString(), 2);
+                    DrawGridLabel(data, sw, sh, 26, gy, val.ToString(), 2);
+                    DrawGridLabel(data, sw, sh, sw - 26, gy, val.ToString(), 2);
+                }
+            }
+            foreach (var m in marks.Take(80))
+            {
+                if (m.W < 6 || m.H < 6) continue;
+                int x1 = Math.Clamp(m.X, 0, sw - 1), y1 = Math.Clamp(m.Y, 0, sh - 1);
+                int x2 = Math.Clamp(m.X + m.W, x1 + 4, sw - 1), y2 = Math.Clamp(m.Y + m.H, y1 + 4, sh - 1);
+                // Color-code by element kind (BGRA): edit/input=amber, button/link/tab=cyan, other=emerald
+                var kind = (m.Kind ?? "").ToLowerInvariant();
+                (byte b, byte g, byte r) = kind.Contains("edit") || kind.Contains("input") || kind.Contains("combo")
+                    ? ((byte)20, (byte)165, (byte)245)
+                    : kind.Contains("button") || kind.Contains("link") || kind.Contains("tab") || kind.Contains("menu")
+                        ? ((byte)230, (byte)190, (byte)20)
+                        : ((byte)130, (byte)205, (byte)40);
+                for (int x = x1; x <= x2; x++) { SetPx(x, y1, b, g, r); SetPx(x, y1 + 1, b, g, r); SetPx(x, y2, b, g, r); SetPx(x, y2 - 1, b, g, r); }
+                for (int y = y1; y <= y2; y++) { SetPx(x1, y, b, g, r); SetPx(x1 + 1, y, b, g, r); SetPx(x2, y, b, g, r); SetPx(x2 - 1, y, b, g, r); }
+                DrawPill(x1, Math.Max(1, y1 - 14), m.Number.ToString(), (byte)(b / 2), (byte)(g / 2), (byte)(r / 2));
+            }
+            return data;
+        }, c);
+        return await EncodeJpeg(px, sw, sh, maxWidth, quality, c);
+    }
+
+    /// <summary>
     /// Captures the primary screen with a crisp TRUE-YELLOW labeled normalized (0..1000) coordinate grid drawn in memory.
     /// Supports gridStep = 25 (ultra-fine 40x40), 50 (default fine 20x20), or 100 (coarse 10x10).
     /// Optional markX/markY draws a bright red crosshair showing exact cursor landing position.

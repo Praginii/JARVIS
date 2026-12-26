@@ -366,10 +366,8 @@ public sealed class PcOperator(Kernel k)
             || appName.Contains("explorer", StringComparison.OrdinalIgnoreCase)
             || goal.Contains("icon", StringComparison.OrdinalIgnoreCase)
             || goal.Contains("आइकन", StringComparison.OrdinalIgnoreCase);
-        var jpeg = zoom != null
-            ? await Ocr.CaptureZoomJpeg(zoom.X1 ?? 0, zoom.Y1 ?? 0, zoom.X2 ?? 1000, zoom.Y2 ?? 1000, 1024, 0.78, c)
-            : await Ocr.CaptureGridJpeg(1024, 0.74, c, fineDesktop ? 25 : 50);
         var uia = "";
+        byte[]? jpeg = null;
         if (handle != 0)
         {
             try
@@ -377,9 +375,18 @@ public sealed class PcOperator(Kernel k)
                 var sight = await k.Hands.Look(handle, c, true, false);
                 var lines = sight.All.Take(70).Select((t, idx) => $"[{idx + 1}] {t.Kind}: {(t.Name.Length > 60 ? t.Name[..58] + "…" : t.Name)}");
                 uia = string.Join('\n', lines);
+                // Set-of-Marks: draw numbered color-coded boxes directly over UIA controls (Windows-MCP style) when not zooming!
+                if (zoom == null && sight.All.Count >= 3)
+                {
+                    var marks = sight.All.Take(70).Select((t, idx) => (Number: idx + 1, t.X, t.Y, t.W, t.H, t.Kind)).ToList();
+                    jpeg = await Ocr.CaptureMarksJpeg(marks, 1024, 0.78, c, addYellowEdges: true);
+                }
             }
             catch (Exception e) { Log.Info("pc_task UIA skipped: " + e.Message); }
         }
+        jpeg ??= zoom != null
+            ? await Ocr.CaptureZoomJpeg(zoom.X1 ?? 0, zoom.Y1 ?? 0, zoom.X2 ?? 1000, zoom.Y2 ?? 1000, 1024, 0.78, c)
+            : await Ocr.CaptureGridJpeg(1024, 0.74, c, fineDesktop ? 25 : 50);
         return (jpeg, uia, appName, handle);
     }
 
