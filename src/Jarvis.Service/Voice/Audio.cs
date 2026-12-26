@@ -33,10 +33,17 @@ static class Wasapi
 
     public static (IClient Client, string Name) Open(int flow, int rate, int ms, string? id = null, uint extra = 0, bool comms = false)
     {
-        // On Realtek SST laptops, AudioCategory_Communications (3) can crush mic levels by >100x (~0.00003 RMS).
-        // Default to standard eConsole capture without forced Communications suppression; pass comms=true to opt in.
+        // On Realtek SST laptops, Windows' built-in voice APO (echo+noise) crushes mic levels ~700x (0.00003-0.00014 RMS).
+        // Default capture uses AUDCLNT_STREAMOPTIONS_RAW (Options=1, Category=0) for full-fidelity audio (0.02+ RMS, 0.22 peak);
+        // Wasapi.Effects accurately returns echo=false so Conversation's !_mic.Echo guard prevents self-waking.
         var d = Device(flow, id, comms ? 2 : 0); var iid = typeof(IClient).GUID; Marshal.ThrowExceptionForHR(d.Activate(ref iid, 23, 0, out var o)); var c = (IClient)o;
-        if (extra == 0 && comms) { var p = new Props { Size = (uint)Marshal.SizeOf<Props>(), Category = 3 }; c.SetProps(ref p); }
+        if (extra == 0 && flow == 1)
+        {
+            var p = comms
+                ? new Props { Size = (uint)Marshal.SizeOf<Props>(), Category = 3, Options = 0 }
+                : new Props { Size = (uint)Marshal.SizeOf<Props>(), Category = 0, Options = 1 };
+            _ = c.SetProps(ref p);
+        }
         var f = Pcm16(rate); var h = c.Initialize(0, Event * (extra == 0 ? 1u : 0u) | Convert | extra, ms * 10_000L, 0, ref f, 0); if (h == unchecked((int)0x80070005)) throw new UnauthorizedAccessException("Windows is blocking the microphone. Allow desktop apps in Settings, Privacy, Microphone."); Marshal.ThrowExceptionForHR(h); return (c, Name(d));
     }
     static string Name(IDevice d) { if (d.OpenStore(0, out var s) != 0) return "unknown"; var k = new Key { Fmt = new("a45c254e-df1c-4efd-8020-67d146a850e0"), Pid = 14 }; return s.Get(ref k, out var v) == 0 && v.Vt == 31 ? Marshal.PtrToStringUni(v.P) ?? "unknown" : "unknown"; }
