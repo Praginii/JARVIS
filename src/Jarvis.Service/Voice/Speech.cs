@@ -34,20 +34,45 @@ public sealed class Ears : IDisposable
         if (denoise) { var d = new OnlineSpeechDenoiserConfig(); d.Model.Gtcrn.Model = Where.Audio("gtcrn_simple.onnx"); d.Model.NumThreads = 1; _clean = new(d); }
     }
 
-    /// <summary>How readily the name is heard: more boost or a lower threshold wakes more easily, and more often by mistake. Tuned on real + negative audio in VoiceLab.</summary>
-    public static float Boost = 2.6f, Sure = .06f;
+    /// <summary>How readily the name is heard: more boost or a lower threshold wakes more easily, and more often by mistake.</summary>
+    public static float Boost = 3.0f, Sure = .04f;
+    float _curBoost = Boost, _curSure = Sure;
+    long _lastWakeMs;
+    public int WakeHits { get; private set; }
+    public DateTimeOffset? LastWakeAt { get; private set; }
+    public float LastRms { get; private set; }
+
+    public static (float Boost, float Sure) Sensitivity(string? mode) => (mode ?? "").Trim().ToLowerInvariant() switch
+    {
+        "high" or "distant" => (3.4f, 0.025f),
+        "low" or "strict" => (2.4f, 0.08f),
+        _ => (3.0f, 0.04f),
+    };
+
+    public void SetWakeSensitivity(string? mode)
+    {
+        var (b, s) = Sensitivity(mode);
+        if (Math.Abs(b - _curBoost) < 0.01f && Math.Abs(s - _curSure) < 0.01f) return;
+        _curBoost = b; _curSure = s;
+        if (_spot != null)
+        {
+            try { _wake?.Dispose(); _spot.Dispose(); } catch { }
+            _wake = null; _spot = null;
+            if (Wake) EnableWake(true);
+        }
+    }
 
     public void EnableWake(bool on)
     {
         Wake = on; if (!on || _spot != null) return;
-        var c = new KeywordSpotterConfig { MaxActivePaths = 4, KeywordsScore = Boost, KeywordsThreshold = Sure }; c.FeatConfig.SampleRate = Mic.Rate; c.FeatConfig.FeatureDim = 80; c.ModelConfig.Transducer.Encoder = Where.Kws("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Transducer.Decoder = Where.Kws("decoder-epoch-12-avg-2-chunk-16-left-64.onnx"); c.ModelConfig.Transducer.Joiner = Where.Kws("joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Tokens = Where.Kws("tokens.txt"); c.ModelConfig.NumThreads = 1;
+        var c = new KeywordSpotterConfig { MaxActivePaths = 4, KeywordsScore = _curBoost, KeywordsThreshold = _curSure }; c.FeatConfig.SampleRate = Mic.Rate; c.FeatConfig.FeatureDim = 80; c.ModelConfig.Transducer.Encoder = Where.Kws("encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Transducer.Decoder = Where.Kws("decoder-epoch-12-avg-2-chunk-16-left-64.onnx"); c.ModelConfig.Transducer.Joiner = Where.Kws("joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx"); c.ModelConfig.Tokens = Where.Kws("tokens.txt"); c.ModelConfig.NumThreads = 1;
         // The library reads the names once, from a file (handed over in memory they lose their accents), so the file is this moment's own.
         var file = Path.Combine(Path.GetTempPath(), $"jarvis-names-{Guid.NewGuid():n}.txt"); File.WriteAllText(file, Names(), new UTF8Encoding(false)); c.KeywordsFile = file;
-        try { _spot = new(c); _wake = _spot.CreateStream(); Log.Info("wake word spotter active (boost=" + Boost + ", threshold=" + Sure + ")"); }
+        try { _spot = new(c); _wake = _spot.CreateStream(); Log.Info($"wake word spotter active (boost={_curBoost}, threshold={_curSure})"); }
         catch (Exception e) { Log.Error("wake word spotter failed to load", e); }
         finally { try { File.Delete(file); } catch (IOException) { } }
     }
-    /// <summary>Spellings of the name in the spotter's own word pieces, covering how people say it.</summary>
+    /// <summary>Spellings of the name in the spotter's own word pieces, covering how people say it (including Indian/Hindi accents & Hey/OK Jarvis).</summary>
     static string Names()
     {
         var known = File.ReadLines(Where.Kws("tokens.txt")).Select(l => l.Split(' ')[0]).ToHashSet();
@@ -57,11 +82,19 @@ public sealed class Ears : IDisposable
             "▁JA R VI CE", "▁JA R V E S", "▁JA R W I S", "▁JA VI S", "▁JA R VE E S",
             "▁JA R V A S", "▁JA R VI SH", "▁JA R VE SH", "▁JA R V ES", "▁JA R V ISH",
             "▁JA R W E S", "▁JA R W A S", "▁JA R W IS", "▁JA R B I S",
+            "▁JA R B E S", "▁JA R B A S", "▁JA R V O S", "▁JA R VI Z", "▁JA R V E Z",
+            "▁JA R ▁VI S", "▁JA R ▁V IS", "▁JA ▁R VI S",
+            "▁J A R V I S", "▁J A R V E S", "▁J A V I S",
             "▁JA V AS T", "▁JA D A VI CE", "▁JE DI VI S", "▁JE T ▁OF ▁HIS", "▁JU D A VI CE",
             "▁JE R VI S", "▁JE R VE S", "▁JE R V IS",
             "▁CHA R VI S", "▁CHA R VE S", "▁CHA R V IS", "▁CHA R V I S", "▁CHA R V E S", "▁CHA R V ES",
             "▁CHA R W I S", "▁CHA R W E S",
-            "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁HE Y ▁JA R VE S", "▁HE Y ▁CHA R VI S",
+            "▁HE Y ▁JA V AS", "▁HE Y ▁JA R VI S", "▁HE Y ▁JA R VE S", "▁HE Y ▁JA R V IS",
+            "▁HE Y ▁JA R V E S", "▁HE Y ▁JA R W I S", "▁HE Y ▁JA R B I S", "▁HE Y ▁JA R V A S",
+            "▁HE Y ▁CHA R VI S",
+            "▁HE ▁JA R VI S", "▁HE ▁JA R VE S",
+            "▁HI ▁JA R VI S", "▁HI ▁JA R VE S",
+            "▁OKAY ▁JA R VI S", "▁OKAY ▁JA R VE S", "▁OKAY ▁JA V AS",
             "▁PA Y ▁JA V AS", "▁PA Y ▁JA R VI S"
         ];
         return string.Join('\n', say.Where(s => s.Split(' ').All(known.Contains)).Select(s => s + " @JARVIS"));
@@ -69,13 +102,31 @@ public sealed class Ears : IDisposable
 
     public void Hear(float[] frame)
     {
-        if (_clean != null) { _keep.AddRange(_clean.Run(frame, Mic.Rate).Samples ?? []); if (_keep.Count < Mic.Frame) return; frame = [.. _keep.Take(Mic.Frame)]; _keep.RemoveRange(0, Mic.Frame); }
+        // Always feed the raw pre-denoised frame to the wake-word spotter so soft J/V consonants aren't smeared.
         if (Wake && _spot != null && _wake != null)
         {
             var boosted = NormalizeForWake(frame);
             _wake.AcceptWaveform(Mic.Rate, boosted);
-            while (_spot.IsReady(_wake)) { _spot.Decode(_wake); var kw = _spot.GetResult(_wake).Keyword; if (kw.Length > 0) { Log.Info($"wake word hit: {kw}"); _spot.Reset(_wake); Woken?.Invoke(); } }
+            while (_spot.IsReady(_wake))
+            {
+                _spot.Decode(_wake);
+                var kw = _spot.GetResult(_wake).Keyword;
+                if (kw.Length > 0)
+                {
+                    var nowMs = Environment.TickCount64;
+                    _spot.Reset(_wake);
+                    if (nowMs - _lastWakeMs >= 1100)
+                    {
+                        _lastWakeMs = nowMs;
+                        WakeHits++;
+                        LastWakeAt = DateTimeOffset.Now;
+                        Log.Info($"wake word hit: {kw} (rms={LastRms:0.000}, gain={_wakeGain:0.0}x)");
+                        Woken?.Invoke();
+                    }
+                }
+            }
         }
+        if (_clean != null) { _keep.AddRange(_clean.Run(frame, Mic.Rate).Samples ?? []); if (_keep.Count < Mic.Frame) return; frame = [.. _keep.Take(Mic.Frame)]; _keep.RemoveRange(0, Mic.Frame); }
         _vad.AcceptWaveform(frame); while (!_vad.IsEmpty()) _vad.Pop(); var now = _vad.IsSpeechDetected(); _past.AddRange(frame);
         if (now && !_was) { if (_from < 0) _from = Math.Max(0, _past.Count - Mic.Rate * 55 / 100); else if (_quiet > 0) Resumed?.Invoke(); _quiet = 0; } // the detector needs a moment, so reach back for the first word
         _hot = now ? _hot + 1 : 0; if (_hot == 1) Started?.Invoke();
@@ -83,16 +134,24 @@ public sealed class Ears : IDisposable
         if (_from >= 0 && (!now && _quiet >= _pause * Mic.Rate || _past.Count - _from > Mic.Rate * 28)) { var s = Cut(); _from = -1; _quiet = 0; _past.Clear(); Finished?.Invoke(s); }
         if (_from < 0 && _past.Count > Mic.Rate * 2) _past.RemoveRange(0, _past.Count - Mic.Rate); _was = now;
     }
+    /// <summary>Fast-attack, gentle-release linear AGC with peak limiting only above 0.95 (zero Tanh distortion on normal speech).</summary>
     float[] NormalizeForWake(float[] frame)
     {
-        float sum = 0f; for (int i = 0; i < frame.Length; i++) sum += frame[i] * frame[i];
+        float sum = 0f, peak = 0f;
+        for (int i = 0; i < frame.Length; i++) { var v = frame[i]; sum += v * v; var a = MathF.Abs(v); if (a > peak) peak = a; }
         float rms = MathF.Sqrt(sum / frame.Length);
-        // Ignore near-silence so background hiss is never amplified; gently lift quiet laptop mics toward 0.08 RMS.
-        float want = rms > 0.004f ? Math.Clamp(0.08f / rms, 1f, 6f) : _wakeGain;
-        _wakeGain += (want - _wakeGain) * 0.25f;
+        LastRms = rms;
+        // Ignore ultra-quiet floor hiss (< 0.002) while lifting distant laptop mics cleanly toward 0.10 RMS.
+        if (rms > 0.002f)
+        {
+            float want = Math.Clamp(0.10f / rms, 1f, 8f);
+            float alpha = want > _wakeGain ? 0.55f : 0.05f; // fast attack catches first syllable "JAR-"
+            _wakeGain += (want - _wakeGain) * alpha;
+        }
         if (_wakeGain <= 1.05f) return frame;
+        float safeGain = peak * _wakeGain > 0.95f ? 0.95f / Math.Max(peak, 1e-4f) : _wakeGain;
         var outFrame = new float[frame.Length];
-        for (int i = 0; i < frame.Length; i++) outFrame[i] = MathF.Tanh(frame[i] * _wakeGain);
+        for (int i = 0; i < frame.Length; i++) outFrame[i] = frame[i] * safeGain;
         return outFrame;
     }
     float[] Cut() => [.. _past.Skip(_from).SkipLast(Math.Max(0, _quiet - Mic.Rate * 15 / 100))];
