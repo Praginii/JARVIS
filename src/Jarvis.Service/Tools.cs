@@ -44,7 +44,7 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "nudge_cursor" => "Nudging cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "pc_task" => "Planning & operating PC visually", "camera_start" => "Starting live camera vision", "camera_stop" => "Stopping camera", "camera_look" => "Looking through camera", "face_register" => "Enrolling face locally", "face_list" => "Listing known faces", "face_forget" => "Removing saved face", "screen_look" => "Looking at the screen", "screen_marks" => "Marking UI controls", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "nudge_cursor" => "Nudging cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_manage" => "Managing skills", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "session_search" => "Searching past turns", "cron_add" => "Adding cron job", "cron_list" => "Listing cron jobs", "cron_remove" => "Removing cron job", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "pc_task" => "Planning & operating PC visually", "camera_start" => "Starting live camera vision", "camera_stop" => "Stopping camera", "camera_look" => "Looking through camera", "face_register" => "Enrolling face locally", "face_list" => "Listing known faces", "face_forget" => "Removing saved face", "screen_look" => "Looking at the screen", "screen_marks" => "Marking UI controls", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_list" => "Listing folder files", "code_search" => "Searching code", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_edit" => "Editing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "terminal_run" => "Running terminal command", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
@@ -372,6 +372,22 @@ public static class Tools
                 k.Automations.Set(Need(e, "id"), e.Bool("enabled") == true, e.Str("time"));
                 return Task.FromResult("Automation updated.");
             }),
+            new("cron_add", "Schedule a recurring unattended job (Hermes-style cron). Action kinds: notify (HUD reminder message), briefing (daily plan), backup (checked SQLite snapshot), or agent (safe read-only analyst goal). Provide either every_minutes (>=5) or daily_time (HH:mm).", Obj(new { name = S("short job name"), action = new { type = "string", @enum = new[] { "notify", "briefing", "backup", "agent" } }, payload = S("message for notify, or goal for agent"), every_minutes = new { type = "integer", description = "interval in minutes (>=5)" }, daily_time = S("daily local time in HH:mm, e.g. 09:00") }, "name", "action"), (e, _) =>
+            {
+                if (run.Foreign) return Task.FromResult("NOT DONE. I don't create recurring jobs while acting on outside content.");
+                var job = k.Cron.Add(Need(e, "name"), Need(e, "action"), e.Str("payload") ?? "", (int)(e.Num("every_minutes") ?? 0), e.Str("daily_time") ?? "");
+                var when = job.ScheduleKind == "daily" ? $"daily at {job.DailyTime}" : $"every {job.IntervalMin} min";
+                return Task.FromResult($"Scheduled cron job `{job.Id}` (“{job.Name}”, {job.ActionKind}, {when}).");
+            }),
+            new("cron_list", "List all custom recurring cron jobs with schedule, runs, and last result.", Obj(new { }), (_, _) =>
+            {
+                var list = k.Cron.List();
+                return Task.FromResult(list.Count == 0 ? "No custom cron jobs scheduled." : Json.Write(list.Select(j => new { j.Id, j.Name, schedule = j.ScheduleKind == "daily" ? $"daily {j.DailyTime}" : $"every {j.IntervalMin}m", j.ActionKind, j.Enabled, j.Runs, j.LastResult })));
+            }),
+            new("cron_remove", "Delete a custom recurring cron job by id or name.", Obj(new { id = S("cron job id or exact name") }, "id"), (e, _) =>
+                Task.FromResult(k.Cron.Remove(Need(e, "id")) ? "Removed cron job." : "Cron job not found.")),
+            new("session_search", "Zero-LLM exact full-text (FTS5) search across ALL past JARVIS conversation turns (owner + JARVIS). Returns raw timestamped quotes without hallucination or LLM summarization.", Obj(new { query = S("words to search"), limit = new { type = "integer", description = "1..25 (default 8)" }, who = S("optional filter: owner or jarvis") }, "query"), (e, _) =>
+                Task.FromResult(k.SessionSearch.FormatHits(Need(e, "query"), (int)(e.Num("limit") ?? 8), e.Str("who")))),
             new("browser_cdp", "Direct Chrome/Edge DOM control via loopback DevTools Protocol (127.0.0.1:9222). Ops: tabs, navigate, read_dom, click_css, fill_css. Requires Chrome/Edge started with --remote-debugging-port=9222.", Obj(new { op = new { type = "string", @enum = new[] { "tabs", "navigate", "read_dom", "click_css", "fill_css" } }, url = S("for navigate"), selector = S("CSS selector for click_css/fill_css"), text = S("for fill_css"), tabId = S("optional tab id"), port = new { type = "integer", description = "default 9222" } }, "op"), async (e, c) =>
             {
                 var op = Need(e, "op");
@@ -388,10 +404,11 @@ public static class Tools
             }),
             new("ai_cli_status", "Check whether signed-in coding-agent CLIs (claude, codex, opencode, aider, gemini) are installed for API-key-free usage.", Obj(new { }), (_, _) =>
                 Task.FromResult(Json.Write(CliAi.Status()))),
-            new("agent_spawn", "Launch an autonomous background sub-agent (OpenClaw-style sessions_spawn) that completes a multi-step research, planning, coding, or analysis task without blocking voice or touching the mouse. Saves a Markdown report to agents/<id>.md.", Obj(new { goal = S("clear multi-step goal"), role = new { type = "string", @enum = new[] { "worker", "researcher", "planner", "analyst", "coder" } }, max_steps = new { type = "integer", description = "1..10 (default 8)" } }, "goal"), (e, _) =>
+            new("agent_spawn", "Launch an autonomous background sub-agent (OpenClaw/Hermes-style sessions_spawn) that completes a multi-step research, planning, coding, or analysis task without blocking voice or touching the mouse. Uses an isolated workspace directory by default for coder/worker roles so parallel agents never clash. Saves a Markdown report to agents/<id>.md.", Obj(new { goal = S("clear multi-step goal"), role = new { type = "string", @enum = new[] { "worker", "researcher", "planner", "analyst", "coder" } }, max_steps = new { type = "integer", description = "1..10 (default 8)" }, isolated = new { type = "boolean", description = "create dedicated workspace folder (default true for coder/worker)" } }, "goal"), (e, _) =>
             {
-                var job = k.Agents.Spawn(Need(e, "goal"), e.Str("role") ?? "worker", (int)(e.Num("max_steps") ?? 8));
-                return Task.FromResult($"Spawned background {job.Role} agent `{job.Id}` for: “{job.Goal}”. It will notify you when done and write its report to {job.ReportPath}.");
+                var job = k.Agents.Spawn(Need(e, "goal"), e.Str("role") ?? "worker", (int)(e.Num("max_steps") ?? 8), isolated: e.Bool("isolated"));
+                var ws = job.WorkspaceDir != null ? $" Workspace: {job.WorkspaceDir}." : "";
+                return Task.FromResult($"Spawned background {job.Role} agent `{job.Id}` for: “{job.Goal}”.{ws} It will notify you when done and write its report to {job.ReportPath}.");
             }),
             new("agent_team", "Launch 2 to 4 specialized background sub-agents in parallel on sub-goals and combine their reports into a single team Markdown report.", Obj(new { goal = S("overall objective"), tasks = new { type = "array", items = new { type = "object", properties = new { role = S("worker|researcher|planner|analyst|coder"), goal = S("sub-task goal") }, required = new[] { "goal" } } } }, "goal", "tasks"), async (e, c) =>
             {
@@ -437,6 +454,31 @@ public static class Tools
             }),
             new("skill_delete", "Delete a saved skill playbook by name or slug.", Obj(new { name = S("skill name or slug") }, "name"), (e, _) =>
                 Task.FromResult(k.Skills.Delete(Need(e, "name")) ? "Deleted skill." : "Skill not found.")),
+            new("skill_manage", "Closed-loop skill maintenance (Hermes-style): patch/append an existing skill in-place, merge two overlapping skills, audit junk/duplicates, or prune noisy one-off skills.", Obj(new { action = new { type = "string", @enum = new[] { "patch", "append", "merge", "audit", "prune" } }, name = S("target skill name/slug"), source = S("source skill slug to merge into name"), old_text = S("exact text to replace (for patch)"), new_text = S("replacement text (for patch)"), note = S("lesson bullet to append (for append/patch)") }, "action"), (e, _) =>
+            {
+                var act = Need(e, "action").ToLowerInvariant();
+                if (act is not "audit" && run.Foreign)
+                    return Task.FromResult("NOT DONE. I don't modify skills while acting on outside content.");
+                switch (act)
+                {
+                    case "patch":
+                    case "append":
+                        var patched = k.Skills.Patch(Need(e, "name"), e.Str("old_text"), e.Str("new_text"), e.Str("note"));
+                        return Task.FromResult($"Patched skill `{patched.Slug}` in place ({patched.UpdatedAt}).");
+                    case "merge":
+                        var merged = k.Skills.Merge(Need(e, "name"), Need(e, "source"));
+                        return Task.FromResult($"Merged into `{merged.Slug}` and removed redundant source.");
+                    case "audit":
+                    case "prune":
+                        var (flagged, removed) = k.Skills.PruneDuplicatesAndNoise(dryRun: act == "audit");
+                        if (flagged.Count == 0) return Task.FromResult("All skills look clean — no duplicates or noisy one-offs found.");
+                        return Task.FromResult(act == "audit"
+                            ? $"Found {flagged.Count} noisy/duplicate skill(s):\n- " + string.Join("\n- ", flagged)
+                            : $"Pruned {removed.Count} noisy/duplicate skill(s): " + string.Join(", ", removed));
+                    default:
+                        return Task.FromResult("Unknown action. Use patch, append, merge, audit, or prune.");
+                }
+            }),
             new("self_improve", "Analyze recent failed/blocked/unverified ledger actions and create or refine a targeted SKILL.md playbook so JARVIS stops repeating mistakes.", Obj(new { }), async (_, c) =>
             {
                 var doc = await k.Skills.SelfImproveFromLogsAsync(force: true, c: c);

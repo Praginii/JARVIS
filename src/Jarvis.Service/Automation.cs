@@ -151,5 +151,9 @@ public sealed class Automations(Kernel k)
                 await k.Offer("auto.brief." + day, Severity.Attention, b.Spoken, b.Scene, routine: true);
             }
         }
+
+        // 4. Dynamic user-created cron jobs (notify, briefing, checked backup, safe analyst agent)
+        try { await k.Cron.TickDue(); }
+        catch (Exception e) { Log.Info("cron tick skipped: " + e.Message); }
     }
 }

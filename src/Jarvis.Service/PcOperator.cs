@@ -241,9 +241,11 @@ public sealed class PcOperator(Kernel k)
             statusText.AppendLine($"Step: {i + 1}/{maxSteps} | Active app: {cap.ActiveApp}");
             if (trail.Count > 0)
             {
-                statusText.AppendLine("Completed steps so far (most recent last):");
-                foreach (var t in trail.TakeLast(10)) statusText.AppendLine("- " + t);
+                statusText.AppendLine("Completed steps so far (compressed trajectory, most recent last):");
+                statusText.AppendLine(Trajectory.Compress(trail, keepTail: 4, maxChars: 900));
             }
+            if (Trajectory.ShouldNudgeMemory(i + 1, 0, 6) && i == 5)
+                statusText.AppendLine("MEMORY NUDGE: Focus on verifying durable progress and avoiding repeated failed steps.");
             if (lastResult != null) statusText.AppendLine($"Last tool result: {(lastResult.Length > 500 ? lastResult[..500] + "…" : lastResult)}");
             if (lastError != null) statusText.AppendLine($"CORRECTION HINT: {lastError}");
             if (cap.UiaSummary.Length > 0) statusText.AppendLine("\nUIA controls:\n" + cap.UiaSummary);
@@ -511,12 +513,16 @@ public sealed class PcOperator(Kernel k)
     {
         try
         {
-            var words = goal.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var name = string.Join(' ', words.Take(5));
+            var words = goal.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            var nameWords = words.Take(5).ToList();
+            while (nameWords.Count > 1 && nameWords[^1].ToLowerInvariant() is "a" or "an" or "the" or "and" or "or" or "to" or "of" or "from" or "with" or "for" or "in" or "on" or "as" or "by" or "at")
+                nameWords.RemoveAt(nameWords.Count - 1);
+            var name = string.Join(' ', nameWords);
             if (name.Length < 4) return;
             var triggers = words.Select(w => w.Trim(',', '.', '?', '!', '।').ToLowerInvariant()).Where(w => w.Length >= 3).Append(AppNotes.KeyOf(activeApp)).Distinct().Take(6).ToArray();
             if (k.Skills.FindSimilar(name, goal, triggers) != null) return;
             var body = $"Verified workflow on `{activeApp}` for: {goal}\n" + string.Join('\n', trail.Take(10).Select((s, idx) => $"{idx + 1}. {s}"));
+            if (!SkillWorkshop.QualityGate(name, goal, body, "verified-recipe").Ok) return;
             k.Skills.Save(name, $"Verified PC workflow ({trail.Count} steps) in {activeApp}.", triggers, body, source: "verified-recipe");
         }
         catch (Exception e) { Log.Info("verified recipe skipped: " + e.Message); }
