@@ -28,7 +28,7 @@ public sealed class Conversation : IVoice, IDisposable
 
     public Conversation(Kernel kernel, IMic? mic = null, ISpeaker? speaker = null, string? endpoint = null)
     {
-        k = kernel; _endpoint = endpoint; _mic = mic ?? new Mic(() => k.Settings.Get("voice.microphone")); var sp = speaker ?? new Speaker(() => k.Settings.Get("voice.speakers"), () => k.Settings.Flag("mute") ? 0 : k.Settings.Number("volume.voice", .9)); _out = sp; _asr = new(k.Settings); _cpuAsr = new(k.Settings); _local = new(k.Settings);
+        k = kernel; _endpoint = endpoint; _mic = mic ?? new Mic(() => k.Settings.Get("voice.microphone"), () => k.Settings.Flag("voice.comms_aec")); var sp = speaker ?? new Speaker(() => k.Settings.Get("voice.speakers"), () => k.Settings.Flag("mute") ? 0 : k.Settings.Number("volume.voice", .9)); _out = sp; _asr = new(k.Settings); _cpuAsr = new(k.Settings); _local = new(k.Settings);
         _mic.Heard += f => { if (!_frames.IsAddingCompleted) _frames.TryAdd(f); }; new Thread(Listening) { IsBackground = true, Name = "ears", Priority = ThreadPriority.AboveNormal }.Start(); _tick = new(_ => Tick(), null, 1000, 500);
         if (sp is Speaker s) s.Levelled += v => Level(v, true);
         k.Events.Subscribe("settings.changed", e => { if (e.Payload.Str("key") is "voice.wake" or "voice.wake_sensitivity") Arm(); return Task.CompletedTask; });
