@@ -41,13 +41,23 @@ static class Win
     [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint n, INPUT[] i, int size);
     [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
 
-    /// <summary>Converts physical screen coordinates to exact Win32 SendInput absolute virtual-desktop coordinates (0..65535).</summary>
+    /// <summary>Converts physical screen coordinates to exact bijective Win32 SendInput absolute virtual-desktop coordinates (0..65535).</summary>
     public static MOUSEINPUT AbsMouse(int sx, int sy, uint flags)
     {
         int vx = GetSystemMetrics(76), vy = GetSystemMetrics(77), vw = GetSystemMetrics(78), vh = GetSystemMetrics(79);
-        int ax = (int)Math.Clamp(Math.Round((sx - vx) * 65535.0 / Math.Max(1, vw - 1)), 0, 65535);
-        int ay = (int)Math.Clamp(Math.Round((sy - vy) * 65535.0 / Math.Max(1, vh - 1)), 0, 65535);
+        var (ax, ay) = VirtualDesktop.ToAbs(sx, sy, vx, vy, vw, vh);
         return new MOUSEINPUT { X = ax, Y = ay, Flags = flags | 0xC000u }; // MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK
+    }
+
+    /// <summary>Clamps screen pixel coordinates inside the full multi-monitor virtual desktop.</summary>
+    public static (int X, int Y) ClampVirtual(int sx, int sy) =>
+        VirtualDesktop.Clamp(sx, sy, GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79));
+
+    /// <summary>Moves the cursor using tagged SendInput (ignored by Takeover), falling back to SetCursorPos only if SendInput fails.</summary>
+    public static bool MoveAbs(int sx, int sy)
+    {
+        var (cx, cy) = ClampVirtual(sx, sy);
+        return SendMouse(new INPUT { Type = 0, M = AbsMouse(cx, cy, 0x0001) }) || SetCursorPos(cx, cy);
     }
 
     public static bool SendMouse(params INPUT[] seq) => seq.Length > 0 && SendInput((uint)seq.Length, seq, Marshal.SizeOf<INPUT>()) == seq.Length;

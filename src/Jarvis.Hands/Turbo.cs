@@ -249,7 +249,7 @@ public sealed partial class HandsService
             var before = Snapshot(t.Window); var title = Win.Title(t.Window);
             if (!Win.SendMouse(seq)) { pointer?.Clear(); return new(false, "Windows blocked the mouse."); }
             await Task.Delay(act == "hover" ? 200 : 60, c);
-            if (act != "hover") Win.SetCursorPos(home.X, home.Y);
+            if (act != "hover") Win.MoveAbs(home.X, home.Y);
             var seen = await Reacted(t.Window, title, before, 10, c);
             pointer?.Clear();
             _sight = null;
@@ -262,8 +262,8 @@ public sealed partial class HandsService
     public static (int X, int Y) ScreenPoint(int normX, int normY, int width, int height) =>
         ((int)Math.Round(normX / 1000.0 * Math.Max(1, width - 1)), (int)Math.Round(normY / 1000.0 * Math.Max(1, height - 1)));
 
-    /// <summary>Smoothly moves the real cursor (no click, no drag) to normalized 0..1000 primary-screen coordinates.</summary>
-    public async Task<Outcome> MoveCursor(int normX, int normY, CancellationToken c = default)
+    /// <summary>Smoothly moves the real cursor (no click, no drag) to normalized 0..1000 primary-screen coordinates with closed-loop landing check.</summary>
+    public async Task<Outcome> MoveCursor(int normX, int normY, CancellationToken c = default, GlideMode mode = GlideMode.Human)
     {
         if (normX is < 0 or > 1000 || normY is < 0 or > 1000)
             throw new ArgumentException("Coordinates must be between 0 and 1000.");
@@ -273,14 +273,39 @@ public sealed partial class HandsService
         {
             var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
             pointer?.Move(sx, sy);
-            if (!await Glide(sx, sy, 280, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped moving the cursor."); }
-            await Task.Delay(60, c);
-            return new(true, $"Moved cursor to ({sx}, {sy}).", true, new { x = sx, y = sy, normX, normY });
+            var g = await GlideVerified(sx, sy, 280, c, mode);
+            if (!g.Ok) { pointer?.Clear(); return new(false, "You took over, so I stopped moving the cursor."); }
+            await Task.Delay(50, c);
+            var note = g.Corrected ? " (micro-corrected)" : "";
+            return new(true, $"Moved cursor to ({g.ActualX}, {g.ActualY}) [err={g.ErrorPx:0.#}px, {g.DurationMs}ms, {mode.ToString().ToLowerInvariant()}]{note}.", g.ErrorPx <= 2.0, new { x = g.ActualX, y = g.ActualY, targetX = sx, targetY = sy, normX, normY, errorPx = g.ErrorPx, distancePx = g.DistancePx, durationMs = g.DurationMs, mode = mode.ToString().ToLowerInvariant(), corrected = g.Corrected });
         }
         finally { One.Release(); }
     }
 
-    /// <summary>Moves the real cursor smoothly and clicks at normalized 0..1000 primary-screen coordinates (from live screen vision).</summary>
+    /// <summary>Nudges the real cursor relative by (dx, dy) physical pixels (clamped safely to virtual desktop) with closed-loop verification.</summary>
+    public async Task<Outcome> NudgeCursor(int dx, int dy, CancellationToken c = default)
+    {
+        dx = Math.Clamp(dx, -300, 300);
+        dy = Math.Clamp(dy, -300, 300);
+        if (dx == 0 && dy == 0) return new(false, "Both dx and dy are 0; nothing to nudge.");
+
+        await One.WaitAsync(c);
+        try
+        {
+            Win.GetCursorPos(out var cur);
+            var (tx, ty) = Win.ClampVirtual(cur.X + dx, cur.Y + dy);
+            pointer?.Move(tx, ty);
+            var g = await GlideVerified(tx, ty, 160, c, GlideMode.Fast, targetWidthPx: 14.0);
+            if (!g.Ok) { pointer?.Clear(); return new(false, "You took over, so I stopped nudging the cursor."); }
+            int sw = Math.Max(1, Win.GetSystemMetrics(0) - 1), sh = Math.Max(1, Win.GetSystemMetrics(1) - 1);
+            int nx = (int)Math.Clamp(Math.Round(g.ActualX * 1000.0 / sw), 0, 1000);
+            int ny = (int)Math.Clamp(Math.Round(g.ActualY * 1000.0 / sh), 0, 1000);
+            return new(true, $"Nudged cursor by ({dx:+0;-0;0}, {dy:+0;-0;0}) to ({g.ActualX}, {g.ActualY}) [norm=({nx},{ny}), err={g.ErrorPx:0.#}px].", g.ErrorPx <= 2.0, new { x = g.ActualX, y = g.ActualY, dx, dy, normX = nx, normY = ny, errorPx = g.ErrorPx, corrected = g.Corrected });
+        }
+        finally { One.Release(); }
+    }
+
+    /// <summary>Moves the real cursor smoothly and clicks at normalized 0..1000 primary-screen coordinates (from live screen vision) with closed-loop verification.</summary>
     public async Task<Outcome> ClickAt(int normX, int normY, string button = "left", int count = 1, CancellationToken c = default)
     {
         if (normX is < 0 or > 1000 || normY is < 0 or > 1000)
@@ -291,7 +316,8 @@ public sealed partial class HandsService
         {
             var (sx, sy) = ScreenPoint(normX, normY, Win.GetSystemMetrics(0), Win.GetSystemMetrics(1));
             var pt = new Point { X = sx, Y = sy };
-            var hit = Win.GetAncestor(Win.WindowFromPoint(pt), 2);
+            var rawHit = Win.WindowFromPoint(pt);
+            var hit = rawHit != 0 && Win.GetAncestor(rawHit, 2) is var anc && anc != 0 ? anc : rawHit;
             if (hit == 0) return new(false, "Nothing is at that point on screen.");
             Guard(hit);
             // If Windows blocks SetForegroundWindow (common on Edge alert/print dialogs), still click when the target pixel is visibly unobstructed.
@@ -303,7 +329,8 @@ public sealed partial class HandsService
                 pointer.Mark("box", new Target("", "point", sx - 10, sy - 10, 20, 20, 1, "vision") { Window = hit }, null);
                 pointer.Move(sx, sy);
             }
-            if (!await Glide(sx, sy, 260, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+            var g = await GlideVerified(sx, sy, 260, c, GlideMode.Human, targetWidthPx: 20.0);
+            if (!g.Ok) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
 
             Win.INPUT I(uint f) => new() { Type = 0, M = Win.AbsMouse(sx, sy, f) };
             var (down, up) = button.ToLowerInvariant() switch
@@ -321,7 +348,7 @@ public sealed partial class HandsService
             var seen = await Reacted(hit, title, before, 8, c);
             pointer?.Clear();
             _sight = null;
-            return new(true, $"Clicked {button} at ({sx}, {sy}) in {Desk.Name(Desk.Of(hit))}" + (seen ? "." : ", but I can't see that anything changed."), seen, new { x = sx, y = sy, normX, normY, button, count });
+            return new(true, $"Clicked {button} at ({g.ActualX}, {g.ActualY}) [err={g.ErrorPx:0.#}px] in {Desk.Name(Desk.Of(hit))}" + (seen ? "." : ", but I can't see that anything changed."), seen, new { x = g.ActualX, y = g.ActualY, targetX = sx, targetY = sy, errorPx = g.ErrorPx, corrected = g.Corrected, normX, normY, button, count });
         }
         finally { One.Release(); }
     }
@@ -357,7 +384,7 @@ public sealed partial class HandsService
                 await Task.Delay(30, c);
             }
             var seen = await Reacted(hit, title, before, 6, c);
-            Win.SetCursorPos(home.X, home.Y);
+            Win.MoveAbs(home.X, home.Y);
             _sight = null;
             return new(true, seen ? "Scrolled." : "I turned the wheel there, but I can't see that anything moved.", seen, new { x = sx, y = sy, notches });
         }
@@ -376,7 +403,8 @@ public sealed partial class HandsService
             var (sx1, sy1) = ScreenPoint(x1, y1, sw, sh);
             var (sx2, sy2) = ScreenPoint(x2, y2, sw, sh);
             var pt1 = new Point { X = sx1, Y = sy1 };
-            var hit = Win.GetAncestor(Win.WindowFromPoint(pt1), 2);
+            var rawHit = Win.WindowFromPoint(pt1);
+            var hit = rawHit != 0 && Win.GetAncestor(rawHit, 2) is var anc && anc != 0 ? anc : rawHit;
             if (hit == 0) return new(false, "Nothing is at the start point on screen.");
             Guard(hit);
             if (!await Desk.Focus(hit, c) && !Win.PointBelongsTo(pt1, hit)) return new(false, "I couldn't bring that window to the front.");
@@ -391,10 +419,12 @@ public sealed partial class HandsService
             Win.INPUT I(int x, int y, uint f) => new() { Type = 0, M = Win.AbsMouse(x, y, f) };
 
             pointer?.Move(sx1, sy1);
-            if (!await Glide(sx1, sy1, 220, c)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
+            var gStart = await GlideVerified(sx1, sy1, 220, c, GlideMode.Fast);
+            if (!gStart.Ok) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
 
             var mark = Takeover.Mark();
             bool pressed = false;
+            int releaseX = gStart.ActualX, releaseY = gStart.ActualY;
             try
             {
                 pointer?.Press();
@@ -403,29 +433,27 @@ public sealed partial class HandsService
                 await Task.Delay(35, c);
                 pointer?.Move(sx2, sy2);
 
-                double dist = Math.Sqrt((double)(sx2 - sx1) * (sx2 - sx1) + (double)(sy2 - sy1) * (sy2 - sy1));
-                int steps = Math.Clamp((int)(dist / 16), 8, 36);
-                for (int i = 1; i <= steps; i++)
+                // Strictly collinear Linear minimum-jerk path so Paint shapes, lines, and sliders stay razor-straight.
+                var dragPath = CursorMotion.PlanPath(sx1, sy1, sx2, sy2, GlideMode.Linear, maxMs: 420);
+                foreach (var pt in dragPath)
                 {
                     c.ThrowIfCancellationRequested();
                     if (Takeover.HumanActedSince(mark)) return new(false, "You took over, so I stopped dragging.");
-                    double u = i / (double)steps;
-                    double e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;
-                    int nx = (int)Math.Round(sx1 + (sx2 - sx1) * e);
-                    int ny = (int)Math.Round(sy1 + (sy2 - sy1) * e);
-                    Win.SendMouse(I(nx, ny, 0x0001));
-                    await Task.Delay(10, c);
+                    if (!Win.MoveAbs(pt.X, pt.Y)) return new(false, "Windows blocked the mouse during drag.");
+                    releaseX = pt.X; releaseY = pt.Y;
+                    if (pt.DelayMs > 0) await Task.Delay(Math.Min(pt.DelayMs, 14), c);
                 }
-                Win.SendMouse(I(sx2, sy2, 0x0001));
-                await Task.Delay(30, c);
+                await Task.Delay(25, c);
             }
             finally
             {
-                if (pressed) Win.SendMouse(I(sx2, sy2, up));
+                if (pressed) Win.SendMouse(I(releaseX, releaseY, up));
                 pointer?.Clear();
                 _sight = null;
             }
-            return new(true, $"Dragged {button} from ({sx1}, {sy1}) to ({sx2}, {sy2}) in {Desk.Name(Desk.Of(hit))}.", true, new { x1 = sx1, y1 = sy1, x2 = sx2, y2 = sy2, button });
+            Win.GetCursorPos(out var endActual);
+            double endErr = Math.Round(CursorMotion.PixelError(endActual.X, endActual.Y, sx2, sy2), 1);
+            return new(true, $"Dragged {button} from ({gStart.ActualX}, {gStart.ActualY}) to ({endActual.X}, {endActual.Y}) [err={endErr:0.#}px] in {Desk.Name(Desk.Of(hit))}.", true, new { x1 = gStart.ActualX, y1 = gStart.ActualY, x2 = endActual.X, y2 = endActual.Y, targetX2 = sx2, targetY2 = sy2, errorPx = endErr, button });
         }
         finally { One.Release(); }
     }

@@ -279,44 +279,60 @@ public sealed partial class HandsService(IPointer? pointer = null)
         await Glide(p.X, p.Y, 200, c);
         Win.INPUT I(uint f) => new() { Type = 0, M = Win.AbsMouse(p.X, p.Y, f) };
         if (!Win.SendMouse(I(0x0001), I(0x0002), I(0x0004))) return false;
-        await Task.Delay(50, c); Win.SetCursorPos(home.X, home.Y); return true;
+        await Task.Delay(50, c); Win.MoveAbs(home.X, home.Y); return true;
     }
 
-    /// <summary>Smoothly glides the real Windows cursor along an ease-in-out cubic curve via SendInput (tagged INJECTED so Takeover ignores JARVIS's own motion).</summary>
-    internal static async Task<bool> Glide(int toX, int toY, int maxMs, CancellationToken c)
+    /// <summary>Smoothly glides the real Windows cursor using <see cref="CursorMotion"/> (minimum-jerk + Bézier arc + Fitts's Law) with closed-loop landing verification.</summary>
+    internal static async Task<GlideResult> GlideVerified(int toX, int toY, int maxMs, CancellationToken c, GlideMode mode = GlideMode.Human, double targetWidthPx = 28.0)
     {
+        var (cx, cy) = Win.ClampVirtual(toX, toY);
         Win.GetCursorPos(out var from);
-        double dx = toX - from.X, dy = toY - from.Y;
-        double dist = Math.Sqrt(dx * dx + dy * dy);
-        static void MoveTo(int x, int y)
-        {
-            var inp = new Win.INPUT { Type = 0, M = Win.AbsMouse(x, y, 0x0001) };
-            if (!Win.SendMouse(inp)) Win.SetCursorPos(x, y);
-        }
-        if (dist < 4) { MoveTo(toX, toY); return true; }
-        int duration = (int)Math.Clamp(80 + dist * 0.16, 90, Math.Max(90, maxMs));
-        int steps = Math.Clamp(duration / 12, 6, 28);
-        var delay = Math.Max(6, duration / steps);
+        double dist = CursorMotion.PixelError(from.X, from.Y, cx, cy);
+        var path = CursorMotion.PlanPath(from.X, from.Y, cx, cy, mode, maxMs, targetWidthPx);
+        var sw = Stopwatch.StartNew();
         int lastX = from.X, lastY = from.Y;
         var mark = Takeover.Mark();
 
-        for (int i = 1; i <= steps; i++)
+        foreach (var pt in path)
         {
             c.ThrowIfCancellationRequested();
-            if (Takeover.HumanActedSince(mark)) return false; // real physical input (ignores JARVIS's own injected events)
+            if (Takeover.HumanActedSince(mark))
+            {
+                Win.GetCursorPos(out var stopPt);
+                return new(false, stopPt.X, stopPt.Y, CursorMotion.PixelError(stopPt.X, stopPt.Y, cx, cy), dist, (int)sw.ElapsedMilliseconds, false);
+            }
             Win.GetCursorPos(out var cur);
-            if (!Takeover.Installed && Math.Abs(cur.X - lastX) + Math.Abs(cur.Y - lastY) > 60) return false; // fallback if hook unavailable
-            double u = i / (double)steps;
-            double e = u < 0.5 ? 4 * u * u * u : 1 - Math.Pow(-2 * u + 2, 3) / 2;
-            int nx = (int)Math.Round(from.X + dx * e);
-            int ny = (int)Math.Round(from.Y + dy * e);
-            MoveTo(nx, ny);
-            lastX = nx; lastY = ny;
-            await Task.Delay(delay, c);
+            if (!Takeover.Installed && Math.Abs(cur.X - lastX) + Math.Abs(cur.Y - lastY) > 60)
+                return new(false, cur.X, cur.Y, CursorMotion.PixelError(cur.X, cur.Y, cx, cy), dist, (int)sw.ElapsedMilliseconds, false);
+
+            Win.MoveAbs(pt.X, pt.Y);
+            lastX = pt.X; lastY = pt.Y;
+            if (pt.DelayMs > 0) await Task.Delay(pt.DelayMs, c);
         }
-        MoveTo(toX, toY);
-        return true;
+
+        // Closed-loop landing check & single-shot micro-correction (eliminates DPI / acceleration drift).
+        await Task.Delay(8, c);
+        Win.GetCursorPos(out var actual);
+        bool corrected = false;
+        if (CursorMotion.MicroCorrectionNeeded(actual.X, actual.Y, cx, cy) && !Takeover.HumanActedSince(mark))
+        {
+            corrected = true;
+            Win.MoveAbs(cx, cy);
+            await Task.Delay(8, c);
+            Win.GetCursorPos(out actual);
+            if (CursorMotion.MicroCorrectionNeeded(actual.X, actual.Y, cx, cy))
+            {
+                Win.SetCursorPos(cx, cy);
+                await Task.Delay(6, c);
+                Win.GetCursorPos(out actual);
+            }
+        }
+        sw.Stop();
+        return new(true, actual.X, actual.Y, Math.Round(CursorMotion.PixelError(actual.X, actual.Y, cx, cy), 1), Math.Round(dist, 1), (int)sw.ElapsedMilliseconds, corrected);
     }
+
+    internal static async Task<bool> Glide(int toX, int toY, int maxMs, CancellationToken c, GlideMode mode = GlideMode.Human, double targetWidthPx = 28.0) =>
+        (await GlideVerified(toX, toY, maxMs, c, mode, targetWidthPx)).Ok;
 
     /// <summary>Watches for a moment for the window to answer a press without hammering UIA on every tick.</summary>
     static async Task<bool> Reacted(nint window, string title, string before, int tries, CancellationToken c)
