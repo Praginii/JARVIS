@@ -60,6 +60,31 @@ sealed partial class Window_ : Window
         Put(Row("Client ID", "Press Enter to save.", Secret("google.client")), Row("Client secret", null, Secret("google.secret")), Row("Allow reply drafts in Gmail", "Adds permission to write drafts. JARVIS has no way to send mail.", Switch("Allow reply drafts in Gmail", On("google.drafts"), Keep("google.drafts"))), Row("Keep a sponsorship sheet", "One spreadsheet that JARVIS creates. It can't see your others.", Switch("Keep a sponsorship sheet", On("sheets.sponsorships"), Keep("sheets.sponsorships"))));
         Put(Do("Sign in to Google", async () => { Say?.Invoke("Finish signing in in your browser."); await Call("google.signin"); await Go("Connections"); }).Gap(t: 14), Do("Sign out and withdraw permission", async () => { await Call("google.signout"); await Go("Connections"); }, Mist).Gap(t: 4));
         Put(Head("GitHub"), Row("GitHub token", "A fine-grained token with read-only access is enough.", Secret("github")));
+        var tg = await Call("telegram.status");
+        var tgOk = tg.Bool("connected") == true;
+        var tgCfg = tg.Bool("configured") == true;
+        var tgUser = tg.Str("botUsername");
+        var tgCount = (int)(tg.Num("allowedCount") ?? 0);
+        var tgErr = tg.Str("lastError");
+        var tgBadge = tgOk ? $"@{tgUser} ({tgCount} paired)" : tgCfg ? "Not connected" : "Not configured";
+        var tgDetail = tgErr is { Length: > 0 } ? tgErr : tgOk ? "Long-polling active. Send commands, photos, or /help from Telegram." : "Create a bot with @BotFather on Telegram, paste its token below, press Enter, then pair your chat with a 6-digit code.";
+        var tgPairBox = new StackPanel();
+        Put(Head("Telegram Bot (Remote Control)"),
+            Row("Status", tgDetail, Text(tgBadge, 16, tgOk ? Good : tgCfg ? Amber : Faint)),
+            Row("Bot token", "From @BotFather. Encrypted with Windows DPAPI and never shown again.", Secret("telegram", async () => { await Call("telegram.test"); await Go("Connections"); })),
+            Row("Push alerts & agent reports", "Send camera watch snapshots and finished background agent reports to Telegram.", Switch("Push alerts to Telegram", V("telegram.push_alerts", "true") != "false", Keep("telegram.push_alerts"))),
+            Row("Speak Telegram replies on PC", "Off by default so remote chats stay quiet on your speakers.", Switch("Speak Telegram replies on PC", On("telegram.speak"), Keep("telegram.speak"))),
+            Side(
+                Do("Pair a chat", async () =>
+                {
+                    var r = await Call("telegram.pair");
+                    tgPairBox.Children.Clear();
+                    var pCode = r.Str("code") ?? "";
+                    tgPairBox.Children.Add(Row("Pairing code (10 min)", r.Str("hint") ?? $"Send /pair {pCode} to your bot on Telegram.", Side(Text(pCode, 20, Good), Do("Copy", () => { Clipboard.SetText(pCode); Say?.Invoke("Pairing code copied."); return Task.CompletedTask; }).Gap(12))));
+                }).Gap(t: 8),
+                Do("Test & Connect", async () => { Say?.Invoke("Checking Telegram bot token…"); await Call("telegram.test"); await Go("Connections"); }, Mist).Gap(18, 8),
+                Do("Unpair all", async () => { await Call("telegram.unpair"); await Go("Connections"); Say?.Invoke("All Telegram chats unpaired."); }, Mist).Gap(18, 8)),
+            tgPairBox);
         var code = new StackPanel(); Put(Head("Phone"), Text("Your phone page runs on your own free Cloudflare account, which only ever holds encrypted text. The guide has the steps.", 15, Mist), Row("Address of your node", "Enter it to make new keys and a pairing code. A phone paired earlier stops working.", Field("Address of your node", V("phone.url", ""), async u => { if (u.Length == 0) { await Call("phone.unpair"); await Go("Connections"); return; } var r = await Call("phone.pair", new { url = u }); ShowPairing(code, r); }, 340)), code);
         Put(Do("Check everything now", async () => { Say?.Invoke("Checking."); await Call("connectors.sync"); await Go("Connections"); }).Gap(t: 22));
         Put(Head("Other assistants on this PC"), Row("Let them use JARVIS", "Claude Desktop or Claude Code can then read your plan and memory, and add tasks. Nothing else. What they read goes to their provider. The steps are in the guide.", Switch("Let other assistants use JARVIS", On("mcp"), Keep("mcp"))));

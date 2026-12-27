@@ -271,6 +271,7 @@ public sealed class AgentHub : IDisposable
                     var preview = answer.Length > 140 ? answer[..138] + "…" : answer;
                     k.Show(new("notice", [new Notice($"Agent ({job.Role}) done: {preview}")], null, 10));
                     k.Sound("done");
+                    k.Events.Publish("agent.done", new { id = job.Id, role = job.Role, goal = job.Goal, report = job.ReportPath, preview = answer.Length > 900 ? answer[..898] + "…" : answer });
                 }
             }
             finally { _slots.Release(); }
@@ -287,6 +288,7 @@ public sealed class AgentHub : IDisposable
             {
                 k.Show(new("notice", [new Notice($"Agent ({job.Role}) failed: {e.Message}", "warn")], null, 10));
                 k.Sound("warning");
+                k.Events.Publish("agent.failed", new { id = job.Id, role = job.Role, goal = job.Goal, error = e.Message });
             }
         }
         finally

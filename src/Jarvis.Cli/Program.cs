@@ -11,7 +11,7 @@ using Jarvis.Core.Wire;
 // jarvis-cli mcp                              serve other assistants on this PC (off until “mcp” is turned on)
 // jarvis-cli <method> name=value …            any other request the core understands
 Console.OutputEncoding = Encoding.UTF8;
-if (args.Length == 0) { Console.WriteLine("jarvis-cli ask \"…\" | status | history | approve id=… | settings | settings.set key=… value=… | key gemini|google.client|google.secret|github | import-key gemini GOOGLE_API_KEY | stop | resume | quit"); return 0; }
+if (args.Length == 0) { Console.WriteLine("jarvis-cli ask \"…\" | status | history | approve id=… | settings | settings.set key=… value=… | key gemini|telegram|google.client|google.secret|github | telegram.status | telegram.pair | telegram.test | import-key gemini GOOGLE_API_KEY | stop | resume | quit"); return 0; }
 if (args[0] == "mcp") return await Mcp.Serve();
 using var c = new PipeClient(); try { await c.Connect(4000); } catch (UnauthorizedAccessException) { Console.Error.WriteLine("Windows denied the connection. Check that both apps run in the same Windows user session."); return 3; } catch (Exception e) when (e is TimeoutException or IOException) { Console.Error.WriteLine("JARVIS isn't running."); return 2; }
 try
