@@ -1125,8 +1125,9 @@ public static class Tools
     static readonly HashSet<string> CoreTools =
     [
         "plan_read", "task_add", "task_set", "memory_search", "memory_save",
-        "app_open", "page_open", "look_up", "media", "volume", "window",
+        "app_open", "page_open", "look_up", "web_read", "media", "volume", "window",
         "remind", "weather", "system_info", "show", "windows_list",
+        "screen_see", "press", "type_text",
     ];
 
     /// <summary>

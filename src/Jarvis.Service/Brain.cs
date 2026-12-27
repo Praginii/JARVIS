@@ -115,7 +115,7 @@ public sealed partial class Cortex(IEnumerable<IMind> minds, Settings settings, 
     /// <summary>Private material stays on this PC. Only work without it may go to a cloud model, and only if the owner turned that on. Reserve local models act strictly as last-resort fallback unless explicitly preferred.</summary>
     IEnumerable<IMind> Order(bool privateOnly)
     {
-        var prefer = settings.Get("mind.prefer", "local");
+        var prefer = settings.Get("mind.prefer", "cloud");
         return _minds
             .Where(m => m.Available && (m.Private || !privateOnly))
             .OrderBy(m =>

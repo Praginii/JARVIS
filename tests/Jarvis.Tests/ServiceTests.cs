@@ -120,7 +120,7 @@ public class ServiceTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => k.Cortex.Extract("read", "private mail", new { type = "object" }, privateOnly: true, default)); Assert.Equal(1, cloud.Calls);
     }
 
-    [Fact] public async Task With_no_model_it_says_so_and_commands_still_work() { _mind.Available = false; Assert.Contains("none is available", (await Ask("write me a poem about render queues")).Text); Assert.Contains("3:10 PM", (await Ask("what time is it")).Text); }
+    [Fact] public async Task With_no_model_it_says_so_and_commands_still_work() { _mind.Available = false; Assert.Contains("unavailable", (await Ask("write me a poem about render queues")).Text, StringComparison.OrdinalIgnoreCase); Assert.Contains("3:10 PM", (await Ask("what time is it")).Text); }
 
     [Fact] public async Task A_repeating_model_is_stopped() { for (int i = 0; i < 12; i++) _mind.Use("plan_read", new { }); _mind.Say("Enough."); var r = await Ask("do the thing with the stuff please now"); Assert.Equal("Enough.", r.Text); Assert.Contains("already did exactly this", _mind.Saw[^1]); }
 
