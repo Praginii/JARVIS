@@ -38,6 +38,7 @@ public sealed class AgentHub : IDisposable
         "memory_search", "memory_save", "session_search",
         "skill_list", "skill_read", "skill_manage", "skill_learn_web", "self_improve",
         "file_find", "file_list", "code_search", "file_read", "file_write", "file_edit", "system_info", "windows_list",
+        "sec_tools_status", "net_audit", "tls_check", "secret_scan", "code_audit",
         "macro_list", "automation_list", "cron_list", "app_note_list",
         "ai_cli_status",
     };
@@ -48,6 +49,7 @@ public sealed class AgentHub : IDisposable
         ["planner"] = "You are a focused task-planning agent. Inspect plan_read, break large goals into crisp actionable tasks with task_add/task_set, and write a clean schedule/action plan.",
         ["analyst"] = "You are a concise analyst agent. Read system_info, plan_read, memory_search, and available sources to spot bottlenecks, risks, and ranked recommendations.",
         ["coder"] = "You are a disciplined autonomous coding agent (Plan -> Locate -> Edit -> Verify -> Report). First inspect the project with file_list, code_search, and file_read; make minimal surgical changes with file_edit (use file_write only for new files); check ai_cli_status when external CLIs (claude/codex/opencode/aider/gemini) could help; use github_search/web_read for exact docs when needed. Always re-read edited files or report exact paths/diffs honestly — never claim code was run or fixed without verification.",
+        ["security"] = "You are JARVIS's Ethical Security Auditor & CTF Mentor (strictly AUTHORIZED defensive testing, code review, owned-system hardening, and CTF labs only — NEVER unauthorized intrusion, malware, or credential theft). Workflow: Scope -> Inventory (sec_tools_status / net_audit / tls_check) -> Static Audit (secret_scan / code_audit / file_read) -> Tool Discovery (github_search for trusted MIT/Apache tools) -> Safe Helper Scripts (write into your isolated workspace via file_write) -> Remediation Report with exact severity, evidence, and fixes. Always redact secrets.",
         ["worker"] = "You are an autonomous JARVIS background worker. Complete the assigned goal accurately using the safe background tools and produce a crisp final report.",
     };
 
@@ -94,7 +96,7 @@ public sealed class AgentHub : IDisposable
         var id = Ids.New("ag");
         Directory.CreateDirectory(Dir);
         var reportPath = Path.Combine(Dir, id + ".md");
-        bool useIso = isolated ?? (role is "coder" or "worker");
+        bool useIso = isolated ?? (role is "coder" or "worker" or "security");
         string? workspace = useIso ? Path.Combine(Dir, "work", id) : null;
         if (workspace != null) Directory.CreateDirectory(workspace);
         var created = k.Clock.Now.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
