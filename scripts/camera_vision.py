@@ -18,7 +18,7 @@ import numpy as np
 
 YUNET_FILE = "face_detection_yunet_2023mar.onnx"
 SFACE_FILE = "face_recognition_sface_2021dec.onnx"
-SFACE_COSINE_THRESHOLD = 0.363
+SFACE_COSINE_THRESHOLD = 0.32
 HAAR_COSINE_THRESHOLD = 0.62
 
 
@@ -57,7 +57,7 @@ def find_models(faces_dir: Path) -> tuple[Path | None, Path | None]:
 
 
 class FaceEngine:
-    def __init__(self, faces_dir: Path):
+    def __init__(self, faces_dir: Path, threshold: float | None = None):
         self.yunet_path, self.sface_path = find_models(faces_dir)
         self.use_sface = (
             self.yunet_path is not None
@@ -67,7 +67,7 @@ class FaceEngine:
         )
         if self.use_sface:
             self.engine_name = "yunet+sface"
-            self.threshold = SFACE_COSINE_THRESHOLD
+            self.threshold = float(threshold) if threshold is not None else SFACE_COSINE_THRESHOLD
             self.detector = cv2.FaceDetectorYN.create(
                 str(self.yunet_path), "", (640, 480),
                 score_threshold=0.72, nms_threshold=0.3, top_k=20,
@@ -76,7 +76,7 @@ class FaceEngine:
             self.cascade = None
         else:
             self.engine_name = "haar+sobel"
-            self.threshold = HAAR_COSINE_THRESHOLD
+            self.threshold = float(threshold) if threshold is not None else HAAR_COSINE_THRESHOLD
             self.detector = None
             self.recognizer = None
             cas_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
@@ -132,27 +132,34 @@ class FaceEngine:
         norm = float(np.linalg.norm(vec))
         return vec / norm if norm > 1e-6 else vec
 
-    def match(self, emb: np.ndarray, gallery: list[tuple[str, np.ndarray, str]]) -> tuple[str, float]:
+    def match(self, emb: np.ndarray, gallery: list[tuple[str, list[np.ndarray], str]]) -> tuple[str, float]:
         best_name, best_score = "Unknown", 0.0
         target_eng = "sface" if self.use_sface else "haar"
-        for name, ref, eng in gallery:
-            if eng != target_eng or ref.shape != emb.shape:
+        for name, refs, eng in gallery:
+            if eng != target_eng:
                 continue
-            if self.use_sface:
-                score = float(self.recognizer.match(
-                    emb.reshape(1, -1).astype(np.float32),
-                    ref.reshape(1, -1).astype(np.float32),
-                    cv2.FaceRecognizerSF_FR_COSINE,
-                ))
-            else:
-                score = float(np.dot(emb, ref))
-            if score > best_score:
-                best_score = score
+            # Score against all stored pose vectors (centroid + diverse enrollment samples) and keep best match.
+            person_best = -1.0
+            for ref in refs:
+                if ref.shape != emb.shape:
+                    continue
+                if self.use_sface:
+                    sc = float(self.recognizer.match(
+                        emb.reshape(1, -1).astype(np.float32),
+                        ref.reshape(1, -1).astype(np.float32),
+                        cv2.FaceRecognizerSF_FR_COSINE,
+                    ))
+                else:
+                    sc = float(np.dot(emb, ref))
+                if sc > person_best:
+                    person_best = sc
+            if person_best > best_score:
+                best_score = person_best
                 best_name = name
         return (best_name, best_score) if best_score >= self.threshold else ("Unknown", best_score)
 
 
-def load_gallery(faces_dir: Path) -> tuple[list[tuple[str, np.ndarray, str]], int]:
+def load_gallery(faces_dir: Path) -> tuple[list[tuple[str, list[np.ndarray], str]], int]:
     gallery = []
     legacy_count = 0
     if not faces_dir.exists():
@@ -165,7 +172,12 @@ def load_gallery(faces_dir: Path) -> tuple[list[tuple[str, np.ndarray, str]], in
             eng = str(data["engine"].item()) if "engine" in data else ("sface" if emb.shape[0] == 128 else "haar")
             if eng == "haar":
                 legacy_count += 1
-            gallery.append((name, emb, eng))
+            refs = [emb]
+            if "embeddings" in data:
+                arr = data["embeddings"].astype(np.float32)
+                if arr.ndim == 2:
+                    refs.extend([arr[i].flatten() for i in range(arr.shape[0])])
+            gallery.append((name, refs, eng))
         except Exception:
             continue
     return gallery, legacy_count
@@ -213,7 +225,7 @@ def encode_jpeg(frame: np.ndarray, quality: int = 75) -> str:
 def cmd_snapshot(args):
     faces_dir = Path(args.faces_dir)
     gallery, legacy = load_gallery(faces_dir)
-    engine = FaceEngine(faces_dir)
+    engine = FaceEngine(faces_dir, threshold=args.threshold)
     cap = open_camera(args.camera)
     try:
         ok, frame = cap.read()
@@ -245,9 +257,9 @@ def cmd_register(args):
     engine = FaceEngine(faces_dir)
     cap = open_camera(args.camera)
     samples = []
-    target_samples = 8 if engine.use_sface else 5
+    target_samples = 12 if engine.use_sface else 5
     try:
-        deadline = time.time() + 14.0
+        deadline = time.time() + 16.0
         while len(samples) < target_samples and time.time() < deadline:
             ok, frame = cap.read()
             if not ok:
@@ -275,14 +287,21 @@ def cmd_register(args):
         avg = avg / norm
     path = faces_dir / f"{slugify(name)}.npz"
     eng_tag = "sface" if engine.use_sface else "haar"
-    np.savez_compressed(path, name=np.array(name), embedding=avg, samples=np.array(len(samples)), engine=np.array(eng_tag))
+    np.savez_compressed(
+        path,
+        name=np.array(name),
+        embedding=avg,
+        embeddings=np.stack(samples, axis=0).astype(np.float32),
+        samples=np.array(len(samples)),
+        engine=np.array(eng_tag),
+    )
     print(json.dumps({"ok": True, "engine": engine.engine_name, "name": name, "samples": len(samples), "path": str(path)}))
 
 
 def cmd_live(args):
     faces_dir = Path(args.faces_dir)
     gallery, legacy = load_gallery(faces_dir)
-    engine = FaceEngine(faces_dir)
+    engine = FaceEngine(faces_dir, threshold=args.threshold)
     cap = open_camera(args.camera)
     prev_small = None
     last_emit = 0.0
@@ -350,6 +369,7 @@ def main():
     ps.add_argument("--faces-dir", required=True)
     ps.add_argument("--camera", type=int, default=0)
     ps.add_argument("--quality", type=int, default=75)
+    ps.add_argument("--threshold", type=float, default=None)
 
     pr = sub.add_parser("register")
     pr.add_argument("--faces-dir", required=True)
@@ -361,6 +381,7 @@ def main():
     pl.add_argument("--camera", type=int, default=0)
     pl.add_argument("--interval", type=float, default=1.2)
     pl.add_argument("--quality", type=int, default=70)
+    pl.add_argument("--threshold", type=float, default=None)
     pl.add_argument("--window", action="store_true")
 
     args = p.parse_args()

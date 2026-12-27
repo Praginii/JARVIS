@@ -24,12 +24,14 @@ public sealed class CameraVisionTests : IDisposable
     public void Camera_watch_detects_new_person_unknown_named_and_motion_with_cooldown()
     {
         const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-        void SetWatch(string mode, string target = "", int cooldown = 15)
+        void SetWatch(string mode, string target = "", int cooldown = 15, int confirm = 1)
         {
             typeof(CameraVision).GetField("_watching", F)!.SetValue(k.Camera, true);
             typeof(CameraVision).GetField("_watchMode", F)!.SetValue(k.Camera, mode);
             typeof(CameraVision).GetField("_watchTarget", F)!.SetValue(k.Camera, target);
             typeof(CameraVision).GetField("_watchCooldownSec", F)!.SetValue(k.Camera, cooldown);
+            typeof(CameraVision).GetField("_watchConfirmFrames", F)!.SetValue(k.Camera, confirm);
+            typeof(CameraVision).GetField("_matchStreak", F)!.SetValue(k.Camera, 0);
             typeof(CameraVision).GetField("_baselineFaces", F)!.SetValue(k.Camera, -1);
             typeof(CameraVision).GetField("_emptyStreak", F)!.SetValue(k.Camera, 0);
             typeof(CameraVision).GetField("_lastAlertAt", F)!.SetValue(k.Camera, null);
@@ -50,11 +52,15 @@ public sealed class CameraVisionTests : IDisposable
         Assert.Null(k.Camera.CheckWatchFrame([], 0.0, t0.AddSeconds(18)));
         Assert.NotNull(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.0)], 0.0, t0.AddSeconds(20)));
 
-        // 2. unknown mode ignores known face and triggers on Unknown.
-        SetWatch("unknown");
-        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Praveen", 0.8)], 0.0, t0));
-        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Praveen", 0.8)], 0.0, t0.AddSeconds(2)));
-        Assert.NotNull(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.0)], 0.0, t0.AddSeconds(4)));
+        // 2. unknown mode with 3-frame confirmation debounce rejects 1-frame flicker & tiny <60px background artifacts!
+        SetWatch("unknown", confirm: 3);
+        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Praveen Verma", 0.8, 140, 160)], 0.0, t0));
+        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.29, 140, 160)], 0.0, t0.AddSeconds(1))); // 1-frame blur flicker!
+        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Praveen Verma", 0.82, 140, 160)], 0.0, t0.AddSeconds(2))); // resets streak!
+        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.1, 40, 42)], 0.0, t0.AddSeconds(3))); // tiny background noise ignored
+        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.1, 140, 160)], 0.0, t0.AddSeconds(4))); // 1/3
+        Assert.Null(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.1, 140, 160)], 0.0, t0.AddSeconds(5))); // 2/3
+        Assert.NotNull(k.Camera.CheckWatchFrame([new FaceHit("Unknown", 0.1, 140, 160)], 0.0, t0.AddSeconds(6))); // 3/3 fires!
 
         // 3. person mode triggers only for target_name.
         SetWatch("person", "Jivansh");
@@ -68,6 +74,23 @@ public sealed class CameraVisionTests : IDisposable
         Assert.Null(k.Camera.CheckWatchFrame([], 0.01, t0.AddSeconds(2)));
         Assert.Null(k.Camera.CheckWatchFrame([], 0.09, t0.AddSeconds(3), halted: true));
         Assert.NotNull(k.Camera.CheckWatchFrame([], 0.09, t0.AddSeconds(4)));
+
+        // 5. Dynamic live protocol update + auto-snapshot saving (with face name for both Unknown & matched faces!).
+        var snapDir = Path.Combine(_dir, "alerts");
+        var upd = k.Camera.UpdateWatch(mode: "unknown", cooldownSec: 25, confirmFrames: 2, saveSnapshot: true, saveDir: snapDir, saveKnown: true);
+        Assert.Contains("unknown", upd);
+        var saved = k.Camera.SaveAlertSnapshot([0xFF, 0xD8, 0xFF, 0xE0], "Unknown");
+        Assert.NotNull(saved);
+        Assert.True(File.Exists(saved!));
+        Assert.StartsWith("Unknown-", Path.GetFileName(saved));
+        Assert.Equal(snapDir, Path.GetDirectoryName(saved));
+
+        var knownSaved = k.Camera.MaybeSaveKnownFaces([new FaceHit("Praveen Verma", 0.72, 140, 160)], [0xFF, 0xD8, 0xFF, 0xE0], t0);
+        Assert.NotNull(knownSaved);
+        Assert.StartsWith("Praveen-Verma-", Path.GetFileName(knownSaved!));
+        // Per-person cooldown blocks duplicate spam immediately afterwards.
+        Assert.Null(k.Camera.MaybeSaveKnownFaces([new FaceHit("Praveen Verma", 0.72, 140, 160)], [0xFF, 0xD8, 0xFF, 0xE0], t0.AddSeconds(10)));
+        Assert.NotNull(k.Camera.MaybeSaveKnownFaces([new FaceHit("Praveen Verma", 0.72, 140, 160)], [0xFF, 0xD8, 0xFF, 0xE0], t0.AddSeconds(65)));
 
         k.Camera.StopWatch();
         Assert.False(k.Camera.Watching);
