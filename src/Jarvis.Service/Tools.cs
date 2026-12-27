@@ -13,7 +13,7 @@ public static class Tools
     static object Obj(object props, params string[] required) => new { type = "object", properties = props, required };
     static object S(string d) => new { type = "string", description = d };
     static readonly HashSet<string> Strangers = ["web_read", "file_read", "news_search", "youtube_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
-    static readonly HttpClient YtHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+    static readonly HttpClient YtHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     public static async Task<List<(string Title, string Url)>> SearchYouTubeAsync(string query, int limit = 6, CancellationToken c = default)
     {

@@ -118,7 +118,10 @@ public sealed partial class HandsService(IPointer? pointer = null)
         await One.WaitAsync(c);
         try
         {
-            Guard(t.Window); if (!await Desk.Focus(t.Window, c)) return new(false, "I couldn't bring that window to the front."); var short_ = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name; var before = Snapshot(t.Window); var title = Win.Title(t.Window); var mark = Takeover.Mark();
+            Guard(t.Window);
+            var canBypassFocus = (t.Element != null && t.Kind is not ("row" or "text"))
+                || Win.PointBelongsTo(new Point { X = t.Cx, Y = t.Cy }, t.Window);
+            if (!await Desk.Focus(t.Window, c) && !canBypassFocus) return new(false, "I couldn't bring that window to the front."); var short_ = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name; var before = Snapshot(t.Window); var title = Win.Title(t.Window); var mark = Takeover.Mark();
             if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(pointer.Move(t.Cx, t.Cy) + 40, c); }
             if (Takeover.HumanActedSince(mark)) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
             if (!Still(t) && await Task.Run(() => Again(t), c) is { } moved) { t = moved; if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(pointer.Move(t.Cx, t.Cy) + 40, c); } } // a new message can push a chat down while the pointer is on its way

@@ -171,6 +171,7 @@ public sealed class PcOperator(Kernel k)
         PcStep? pendingZoom = null;
         // A wait or zoom must never replace the outcome of a failed operation.
         bool actionRejected = false;
+        int consecutiveFails = 0;
         string? pendingRecipeStep = null;
         var verifiedSteps = new List<string>();
 
@@ -397,9 +398,18 @@ public sealed class PcOperator(Kernel k)
             }
 
             actionRejected = Rejected(lastResult);
+            if (actionRejected) consecutiveFails++; else consecutiveFails = 0;
             // Do not persist typed text or raw tool responses in learned steps.
             pendingRecipeStep = step.Action == "type_text" ? "Type user-provided text" : desc;
             trail.Add($"{desc} => {(lastResult.Length > 110 ? lastResult[..108] + "…" : lastResult)}");
+
+            if (consecutiveFails >= 3)
+            {
+                k.Steps(head, hudItems, Math.Max(0, hudItems.Count - 1), "failed");
+                k.Sound("error");
+                k.Core("close");
+                return new(false, verifiedSteps.Count > 0 ? "partial" : "failed", $"Stopped after {consecutiveFails} failed steps in a row to save API quota. Last error: {lastResult}", i + 1, trail);
+            }
 
             if (lastResult.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase) || lastResult.StartsWith("NOT DONE YET", StringComparison.OrdinalIgnoreCase))
             {

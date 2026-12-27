@@ -165,14 +165,17 @@ public static class Desk
         return All().Where(w => !Own.Contains(w.Pid)).Select(w => (w, s: Math.Max(Match.Score(q, Name(w)), Math.Max(Match.Score(q, w.App), Match.Score(q, w.Title) * .8)))).Where(x => x.s >= .72).OrderByDescending(x => x.s).Select(x => x.w).FirstOrDefault();
     }
 
-    /// <returns>True only when the window is really in front afterwards.</returns>
+    static bool IsSameWindowOrChild(nint fg, nint target) =>
+        fg != 0 && (fg == target || Win.GetAncestor(fg, 2) == target || Win.GetAncestor(fg, 3) == target);
+
+    /// <returns>True only when the window (or its owned child/tab) is really in front afterwards.</returns>
     public static async Task<bool> Focus(nint h, CancellationToken c = default)
     {
         if (Win.IsIconic(h)) Win.ShowWindow(h, 9);
         for (int i = 0; i < 6; i++)
         {
-            if (Win.GetForegroundWindow() == h) return true;
             var fg = Win.GetForegroundWindow();
+            if (IsSameWindowOrChild(fg, h)) return true;
             var mine = Win.GetCurrentThreadId();
             var theirs = fg != 0 ? Win.GetWindowThreadProcessId(fg, out _) : 0;
             var target = Win.GetWindowThreadProcessId(h, out _);
@@ -193,7 +196,7 @@ public static class Desk
             }
             await Task.Delay(55, c);
         }
-        return Win.GetForegroundWindow() == h;
+        return IsSameWindowOrChild(Win.GetForegroundWindow(), h);
     }
 
     public static async Task<bool> Minimize(nint h, CancellationToken c = default) { Win.ShowWindow(h, 6); await Task.Delay(120, c); return Win.IsIconic(h); }
