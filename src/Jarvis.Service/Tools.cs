@@ -12,7 +12,7 @@ public static class Tools
 {
     static object Obj(object props, params string[] required) => new { type = "object", properties = props, required };
     static object S(string d) => new { type = "string", description = d };
-    static readonly HashSet<string> Strangers = ["web_read", "file_read", "news_search", "youtube_search", "mail_search", "mail_read", "screen_look", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
+    static readonly HashSet<string> Strangers = ["web_read", "file_read", "news_search", "youtube_search", "mail_search", "mail_read", "screen_look", "screen_see", "clipboard_read", "browser_cdp", "github_search", "github_mine", "drive_search", "videos_latest", "calendar_read", "channel_read", "chat_search", "chat_read"];
     static readonly HttpClient YtHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     public static async Task<List<(string Title, string Url)>> SearchYouTubeAsync(string query, int limit = 6, CancellationToken c = default)
@@ -44,7 +44,7 @@ public static class Tools
     public static bool Outside(string tool) => Strangers.Contains(tool);
     public static string Doing(string tool) => tool switch
     {
-        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "nudge_cursor" => "Nudging cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_manage" => "Managing skills", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "session_search" => "Searching past turns", "cron_add" => "Adding cron job", "cron_list" => "Listing cron jobs", "cron_remove" => "Removing cron job", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "sec_tools_status" => "Checking security tools", "net_audit" => "Auditing local PC security", "tls_check" => "Checking TLS & headers", "secret_scan" => "Scanning for leaked secrets", "code_audit" => "Running static security audit", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "pc_task" => "Planning & operating PC visually", "camera_start" => "Starting live camera vision", "camera_watch" => "Managing camera watch alerts", "camera_stop" => "Stopping camera", "camera_look" => "Looking through camera", "face_register" => "Enrolling face locally", "face_list" => "Listing known faces", "face_forget" => "Removing saved face", "screen_look" => "Looking at the screen", "screen_marks" => "Marking UI controls", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
+        "web_read" => "Reading a page", "news_search" => "Checking the news", "youtube_search" => "Searching YouTube", "look_up" => "Looking it up", "github_search" => "Searching GitHub", "app_open" => "Opening an app", "page_open" => "Opening a page", "press" => "Pressing it", "move_cursor" => "Moving cursor", "nudge_cursor" => "Nudging cursor", "click_at" => "Moving cursor and clicking", "drag_at" => "Dragging cursor", "mouse_action" => "Clicking", "bg_action" => "Acting in background", "type_text" => "Typing", "fast_paste" => "Pasting", "hotkey" => "Pressing shortcut", "pc_batch" => "Running fast sequence", "vision_grid" => "Measuring screen grid", "vision_zoom" => "Zooming into region", "app_note_list" => "Checking app notes", "app_note_set" => "Saving app note", "agent_spawn" => "Starting background agent", "agent_team" => "Launching agent team", "agent_list" => "Listing agents", "agent_status" => "Checking agent status", "agent_stop" => "Stopping agent", "agent_note" => "Messaging agent", "skill_list" => "Listing skills", "skill_read" => "Reading skill", "skill_create" => "Creating skill", "skill_manage" => "Managing skills", "skill_learn_web" => "Learning from the web", "skill_delete" => "Removing skill", "self_improve" => "Reviewing logs to self-improve", "session_search" => "Searching past turns", "cron_add" => "Adding cron job", "cron_list" => "Listing cron jobs", "cron_remove" => "Removing cron job", "macro_save" => "Saving macro", "macro_run" => "Running macro", "macro_list" => "Listing macros", "macro_forget" => "Deleting macro", "automation_list" => "Checking automations", "automation_set" => "Updating automation", "browser_cdp" => "Controlling browser DOM", "ai_cli_status" => "Checking CLI AI tools", "sec_tools_status" => "Checking security tools", "net_audit" => "Auditing local PC security", "tls_check" => "Checking TLS & headers", "secret_scan" => "Scanning for leaked secrets", "code_audit" => "Running static security audit", "clipboard_read" => "Reading clipboard", "clipboard_write" => "Copying to clipboard", "windows_list" => "Listing open windows", "system_info" => "Checking PC stats", "pc_task" => "Planning & operating PC visually", "camera_start" => "Starting live camera vision", "camera_watch" => "Managing camera watch alerts", "camera_stop" => "Stopping camera", "camera_look" => "Looking through camera", "face_register" => "Enrolling face locally", "face_list" => "Listing known faces", "face_forget" => "Removing saved face", "screen_look" => "Looking at UI controls", "screen_see" => "Taking screenshot and looking", "screen_marks" => "Marking UI controls", "scroll" => "Scrolling", "plan_read" => "Checking your plan", "task_add" or "task_set" => "Updating your tasks",
         "memory_search" => "Remembering", "memory_save" => "Saving that", "mail_search" or "mail_read" => "Reading your mail", "mail_draft" => "Writing a draft", "calendar_read" => "Checking your calendar", "chat_search" or "chat_read" => "Looking through earlier conversations", "show" => "Putting it on screen", "videos_latest" => "Checking the channel", "media" => "Using the player", "volume" => "Changing the volume", "window" => "Arranging windows", "file_find" => "Looking for the file", "file_list" => "Listing folder files", "code_search" => "Searching code", "file_open" => "Opening a file", "file_read" => "Reading a file", "file_write" => "Writing a file", "file_edit" => "Editing a file", "file_mkdir" => "Creating folder", "file_move" => "Moving/renaming file", "file_trash" => "Moving file to Recycle Bin", "terminal_run" => "Running terminal command", "remind" => "Setting a reminder", "weather" => "Checking the weather", "video_plan" => "Planning the video", _ => "Working on it",
     };
 
@@ -211,7 +211,68 @@ public static class Tools
                     _ => $"NOT DONE ({res.Status}, {res.Steps} steps): {res.Summary}{tail}",
                 };
             }),
-            new("screen_look", "See inside any open app: its title and a numbered list of every button, link, chat, message, file name, text and field visible now. Use it before pressing, and whenever they ask what is on screen. Set use_dom=true on browsers to skip toolbar chrome and focus on webpage content.", Obj(new { app = S("only if they named another open window"), use_dom = new { type = "boolean", description = "true on browsers to ignore tab/address-bar chrome and show webpage content only" } }), async (e, c) =>
+            new("screen_see", "PRIMARY TOOL whenever the owner asks to look at the screen, describe what is visible, read drawings/images/videos/errors, or take a screenshot ('screen dekho', 'screen par kya hai', 'screenshot lekar dekho', 'what is on my screen'). Captures a REAL fresh screenshot, pushes it into live voice vision, and analyzes the actual pixels with the multimodal vision model (cloud Gemini with offline Ollama qwen3-vl fallback). Optionally sends the screenshot to the owner's paired Telegram.", Obj(new { question = S("what to check or describe on the screen"), send_to_telegram = new { type = "boolean", description = "true to also send the screenshot photo to paired Telegram" } }), async (e, c) =>
+            {
+                var q = e.Str("question")?.Trim() is { Length: > 0 } s ? s : "Describe clearly what is visible on this Windows screen right now: active app, main content, visible text/headings, drawings/images, and any error or popup.";
+                var shot = await Ocr.CaptureJpeg(0, maxWidth: 1280, quality: 0.78, c: c);
+                if (shot == null || shot.Value.Jpeg.Length == 0) return "Could not capture a screenshot right now.";
+                var jpg = shot.Value.Jpeg;
+                var win = Desk.Working();
+                run.Private = true;
+                run.MarkVision(win?.Handle ?? 0);
+                if (k.Voice is Jarvis.Voice.Conversation conv) await conv.PushFrame(jpg, 5000);
+                if (e.Bool("send_to_telegram") == true)
+                    await k.Telegram.BroadcastAsync($"🖥️ Screenshot ({win?.Title ?? "screen"})", jpg, c);
+
+                var msgs = new System.Text.Json.Nodes.JsonArray
+                {
+                    new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["role"] = "system",
+                        ["content"] = "You are JARVIS's visual screen inspector. Describe strictly what you actually see in the screenshot pixels. Do not guess hidden content. Keep it concise, accurate, and plain text."
+                    },
+                    new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["role"] = "user",
+                        ["content"] = new System.Text.Json.Nodes.JsonArray
+                        {
+                            new System.Text.Json.Nodes.JsonObject { ["type"] = "text", ["text"] = $"[Active window: {win?.Title ?? "unknown"}]\n{q}" },
+                            new System.Text.Json.Nodes.JsonObject { ["type"] = "image_url", ["image_url"] = new System.Text.Json.Nodes.JsonObject { ["url"] = "data:image/jpeg;base64," + Convert.ToBase64String(jpg) } },
+                        }
+                    }
+                };
+
+                string desc;
+                string via;
+                try
+                {
+                    if (k.Cloud.Available)
+                    {
+                        var resp = await k.Cloud.Chat(msgs, null, deep: false, maxTokens: 550, schema: null, c: c);
+                        desc = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "";
+                        via = k.Cloud.Chosen.Name;
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException("Cloud unavailable");
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && k.Reserve.Available)
+                {
+                    var resp = await k.Reserve.Chat(msgs, null, deep: false, maxTokens: 450, schema: null, c: c);
+                    desc = resp.GetProperty("choices")[0].GetProperty("message").Str("content") ?? "";
+                    via = "offline reserve (" + (k.Reserve.GetStatus().Model ?? "local") + ")";
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return $"Screenshot captured ({jpg.Length / 1024} KB) for “{win?.Title ?? "screen"}” and sent to live vision, but vision analysis failed: {ex.Message}";
+                }
+                desc = desc.Trim();
+                return desc.Length == 0
+                    ? $"Screenshot captured ({jpg.Length / 1024} KB) for “{win?.Title ?? "screen"}”, but the model returned no description."
+                    : Wrap($"live screenshot ({win?.Title ?? "screen"}, via {via})", desc);
+            }),
+            new("screen_look", "Read the accessibility/UIA text list of clickable buttons, links, and fields inside an open app right BEFORE calling press(number). NOTE: For visual inspection / 'screen dekho' / 'what is on my screen' / drawings/images, call screen_see instead (it takes a real screenshot!). Set use_dom=true on browsers to skip toolbar chrome.", Obj(new { app = S("only if they named another open window"), use_dom = new { type = "boolean", description = "true on browsers to ignore tab/address-bar chrome and show webpage content only" } }), async (e, c) =>
             {
                 var f = Where(e); if (f == null) return Absent(e); if (Down(f) is { } no) return no;
                 var sight = await k.Hands.Look(f.Handle, c, true, true);
@@ -1079,7 +1140,7 @@ public static class Tools
         var keep = new HashSet<string>(CoreTools, StringComparer.Ordinal);
         bool Has(string pat) => System.Text.RegularExpressions.Regex.IsMatch(t, pat, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-        bool pc = Has(@"\b(click|press|tap|type|paste|hotkey|shortcut|scroll|drag|mouse|cursor|screen|button|menu|window|close|minimize|maximize|switch|tab|browser|form|checkbox|scroll|pc|desktop|app|karo|dabao|chalu|khul|khol|band|bharo|likho|dekho)\b|क्लिक|दबाओ|बटन|स्क्रीन|लिखो|खोलो|बंद|माउस|कर्सर|विंडो|टैब|ब्राउज़र");
+        bool pc = Has(@"\b(click|press|tap|type|paste|hotkey|shortcut|scroll|drag|mouse|cursor|screen|screenshot|shot|see|look|show|button|menu|window|close|minimize|maximize|switch|tab|browser|form|checkbox|pc|desktop|app|karo|dabao|chalu|khul|khol|band|bharo|likho|dekho|dekhna|dekh|dikh)\b|क्लिक|दबाओ|बटन|स्क्रीन|स्क्रीनशॉट|लिखो|खोलो|बंद|माउस|कर्सर|विंडो|टैब|ब्राउज़र|देखो|दिख|देखना");
         bool cam = Has(@"\b(cam|camera|webcam|photo|pic|selfie|face|person|stranger|unknown|watch|alert|snapshot|video|frame|live|kaun|chehra|tasveer|dekho|pechan|pehchan)\b|कैमरा|चेहरा|फोटो|तस्वीर|कौन|अनजान|अलर्ट|लाइव");
         bool files = Has(@"\b(file|folder|dir|directory|path|code|repo|git|commit|build|test|compile|script|python|csharp|dotnet|log|error|bug|terminal|shell|powershell|cmd|command|admin|install|uninstall|delete|rename|move|copy|edit|write|read|scan|audit|secret|tls|ssl|port|firewall|defender|hack|security|vuln|nmap|project|desktop|downloads|documents)\b|फाइल|फोल्डर|कोड|लॉग|एरर|बग|टर्मिनल|कमांड|डिलीट|बनाओ|बदलो|सिक्योरिटी|स्कैन");
         bool agents = Has(@"\b(agent|subagent|sub-agent|team|background|cron|schedule|repeat|daily|every|skill|learn|improve|workshop|playbook|session|previous|history|earlier|yaad|pichla|sikh|seekh|khud)\b|एजेंट|शेड्यूल|रोज|स्किल|सीख|याद|पिछला");
@@ -1093,7 +1154,7 @@ public static class Tools
         {
             var n = tool.Name;
             if (keep.Contains(n)) continue;
-            if (pc && (n is "pc_task" or "pc_batch" or "screen_look" or "screen_marks" or "vision_grid" or "press" or "click_at" or "drag_at" or "move_cursor" or "nudge_cursor" or "scroll" or "scroll_at" or "type_text" or "fast_paste" or "hotkey" or "mouse_action" or "bg_action" or "clipboard_read" or "clipboard_write" or "browser_cdp" || n.StartsWith("macro_") || n.StartsWith("automation_")))
+            if (pc && (n is "pc_task" or "pc_batch" or "screen_see" or "screen_look" or "screen_marks" or "vision_grid" or "vision_zoom" or "press" or "click_at" or "drag_at" or "move_cursor" or "nudge_cursor" or "scroll" or "scroll_at" or "type_text" or "fast_paste" or "hotkey" or "mouse_action" or "bg_action" or "clipboard_read" or "clipboard_write" or "browser_cdp" || n.StartsWith("macro_") || n.StartsWith("automation_")))
                 keep.Add(n);
             else if (cam && (n.StartsWith("camera_") || n.StartsWith("face_")))
                 keep.Add(n);

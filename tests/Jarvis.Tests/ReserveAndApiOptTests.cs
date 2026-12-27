@@ -57,6 +57,12 @@ public class ReserveAndApiOptTests : IDisposable
         var ui = Tools.SelectFor(all, "Start button click karo", deep: false);
         Assert.Contains(ui, t => t.Name == "screen_look");
         Assert.Contains(ui, t => t.Name == "press");
+
+        var see = Tools.SelectFor(all, "screen dekho aur batao kya dikh raha hai", deep: false);
+        Assert.Contains(see, t => t.Name == "screen_see");
+        Assert.Contains(see, t => t.Name == "vision_zoom");
+        var seeHi = Tools.SelectFor(all, "स्क्रीनशॉट लेकर देखो", deep: false);
+        Assert.Contains(seeHi, t => t.Name == "screen_see");
     }
 
     [Fact]
