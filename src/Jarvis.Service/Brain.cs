@@ -112,8 +112,20 @@ public sealed partial class Cortex(IEnumerable<IMind> minds, Settings settings, 
     readonly List<IMind> _minds = [.. minds];
     public bool Available(bool privateOnly = false) => _minds.Any(m => m.Available && (m.Private || !privateOnly));
 
-    /// <summary>Private material stays on this PC. Only work without it may go to a cloud model, and only if the owner turned that on.</summary>
-    IEnumerable<IMind> Order(bool privateOnly) => _minds.Where(m => m.Available && (m.Private || !privateOnly)).OrderBy(m => settings.Get("mind.prefer", "local") is var first && (m.Id == first || first == "cloud" && m.Id != "local") ? 0 : 1);
+    /// <summary>Private material stays on this PC. Only work without it may go to a cloud model, and only if the owner turned that on. Reserve local models act strictly as last-resort fallback unless explicitly preferred.</summary>
+    IEnumerable<IMind> Order(bool privateOnly)
+    {
+        var prefer = settings.Get("mind.prefer", "local");
+        return _minds
+            .Where(m => m.Available && (m.Private || !privateOnly))
+            .OrderBy(m =>
+            {
+                if (m.Id == prefer || (prefer == "cloud" && m.Id is not ("local" or "reserve"))) return 0;
+                if (m.Id == "reserve") return 3;
+                if (m.Id == "local") return 1;
+                return 2;
+            });
+    }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"<\|?/?tool_(call|response)\|?>.*?(<\|?/?tool_(call|response)\|?>|$)|\bcall:\w+\{[^}]*\}", System.Text.RegularExpressions.RegexOptions.Singleline)] private static partial System.Text.RegularExpressions.Regex Leak();
     static string Cut(string s, int n) => s.Length <= n ? s : s[..n] + " …(shortened)";
@@ -131,7 +143,7 @@ public sealed partial class Cortex(IEnumerable<IMind> minds, Settings settings, 
                 while (true)
                 {
                     c.ThrowIfCancellationRequested();
-                    var d = must && steps == 0 ? await m.Must(msgs, specs, deep, deep ? 3000 : 900, c) : await m.Chat(msgs, steps < maxSteps ? specs : null, deep, deep ? 3000 : 900, null, c); var msg = d.GetProperty("choices")[0].GetProperty("message"); if (m.Id == "local") usage.Add("local", (long)(d.GetProperty("usage").Num("prompt_tokens") ?? 0), (long)(d.GetProperty("usage").Num("completion_tokens") ?? 0));
+                    var d = must && steps == 0 ? await m.Must(msgs, specs, deep, deep ? 3000 : 900, c) : await m.Chat(msgs, steps < maxSteps ? specs : null, deep, deep ? 3000 : 900, null, c); var msg = d.GetProperty("choices")[0].GetProperty("message"); if (m.Id is "local" or "reserve" && d.TryGetProperty("usage", out var uEl)) usage.Add(m.Id, (long)(uEl.Num("prompt_tokens") ?? 0), (long)(uEl.Num("completion_tokens") ?? 0));
                     if (!msg.TryGetProperty("tool_calls", out var calls) || calls.ValueKind != JsonValueKind.Array || calls.GetArrayLength() == 0)
                     {
                         // Now and then a small model writes its tool call out as words. Nobody should ever see or hear that.
@@ -154,7 +166,7 @@ public sealed partial class Cortex(IEnumerable<IMind> minds, Settings settings, 
                             catch (Exception e) { result = "Failed: " + e.Message; }
                             if (taints?.Invoke(name) == true) tainted = true;
                         }
-                        msgs.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = call.Str("id") ?? "", ["content"] = Cut(result, 7000) });
+                        msgs.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = call.Str("id") ?? "", ["content"] = Cut(result, deep ? 4500 : 3000) });
                     }
                 }
             }
@@ -174,7 +186,7 @@ public sealed partial class Cortex(IEnumerable<IMind> minds, Settings settings, 
             try
             {
                 var msgs = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = text } };
-                var d = await m.Chat(msgs, null, hard, hard ? 6500 : 2600, JsonSerializer.SerializeToNode(schema, Json.Options), c); if (m.Id == "local") usage.Add("local", (long)(d.GetProperty("usage").Num("prompt_tokens") ?? 0), (long)(d.GetProperty("usage").Num("completion_tokens") ?? 0));
+                var d = await m.Chat(msgs, null, hard, hard ? 6500 : 2600, JsonSerializer.SerializeToNode(schema, Json.Options), c); if (m.Id is "local" or "reserve" && d.TryGetProperty("usage", out var uEl)) usage.Add(m.Id, (long)(uEl.Num("prompt_tokens") ?? 0), (long)(uEl.Num("completion_tokens") ?? 0));
                 var s = d.GetProperty("choices")[0].GetProperty("message").Str("content") ?? ""; int a = s.IndexOfAny(['{', '[']), b = s.LastIndexOfAny(['}', ']']); if (a < 0 || b <= a) throw new InvalidDataException("My thinking ran out of room before the answer. Try a narrower question."); return Json.Read<JsonElement>(s[a..(b + 1)]);
             }
             catch (OperationCanceledException) when (c.IsCancellationRequested) { throw; }

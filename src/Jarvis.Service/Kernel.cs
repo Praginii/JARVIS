@@ -44,6 +44,7 @@ public sealed class Kernel : IDisposable
     public Usage Usage { get; }
     public LocalMind Local { get; }
     public CloudMind Cloud { get; }
+    public ReserveMind Reserve { get; }
     public Parts Parts { get; } = new();
     public Cortex Cortex { get; }
     public HandsService Hands { get; }
@@ -74,7 +75,7 @@ public sealed class Kernel : IDisposable
         Clock = clock ?? new SystemClock(); Started = Clock.Now; DataDir = data; Paths.Data = data; Directory.CreateDirectory(data);
         Db = new(Path.Combine(data, "jarvis.db")); Events = new(Db, Clock); Settings = new(Db, Clock); Memory = new(Db, Events, Clock); Work = new(Db, Events, Memory, Clock); Guardian = new(Db, Events, Settings, Clock);
         Briefer = new(Settings, Db, Clock); Attention = new(Db, Settings, Clock); Keeper = new(Settings, Attention, Clock); Predictor = new(Memory); Secrets = new(Path.Combine(data, "secrets")); Usage = new(Db, Settings, Clock);
-        if (Settings.Get("models.folder") is { Length: > 0 } models && Directory.Exists(models)) Paths.Models = models; Cloud = new(Settings, Secrets, Usage); Local = new(Settings); Local.Loading += () => { if (Clock.Now < TalkingUntil) Core("step", "Loading the local model"); }; Cortex = new(minds?.Invoke(this) ?? [Local, Cloud], Settings, Usage);
+        if (Settings.Get("models.folder") is { Length: > 0 } models && Directory.Exists(models)) Paths.Models = models; Cloud = new(Settings, Secrets, Usage); Local = new(Settings); Local.Loading += () => { if (Clock.Now < TalkingUntil) Core("step", "Loading the local model"); }; Reserve = new(Settings); Cortex = new(minds?.Invoke(this) ?? [Local, Cloud, Reserve], Settings, Usage);
         Pipe = new(Handle); Pipe.Failed += (w, e) => Log.Error("pipe " + w, e); Events.Failed += (w, e) => Log.Error("event " + w, e);
         Hands = new(new PipePointer(Pipe)); Assistant = new(this); Explainer = new(this); Chats = new(this); Workflows = new(this); Macros = new(this); Automations = new(this); Reminders = new(this); Learner = new(this); Skills = new(this); Agents = new(this); Operator = new(this); Camera = new(this); SessionSearch = new(this); Cron = new(this); Telegram = new(this); MoreTools.AddRange(Chats.Tools()); MoreTools.AddRange(Telegram.Tools());
     }
@@ -118,5 +119,5 @@ public sealed class Kernel : IDisposable
     public void On(string method, Func<JsonElement, Task<object?>> f) => _calls[method] = f;
     internal async Task<object?> Handle(string method, JsonElement a) => _calls.TryGetValue(method, out var f) ? await f(a) : throw new KeyNotFoundException($"Unknown request “{method}”.");
 
-    public void Dispose() { Telegram.Dispose(); Camera.Dispose(); Agents.Dispose(); Pipe.Dispose(); Local.Dispose(); Db.Dispose(); }
+    public void Dispose() { Telegram.Dispose(); Camera.Dispose(); Agents.Dispose(); Reserve.Dispose(); Pipe.Dispose(); Local.Dispose(); Db.Dispose(); }
 }

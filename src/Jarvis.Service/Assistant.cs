@@ -395,8 +395,8 @@ public sealed partial class Assistant(Kernel k)
     /// <summary>The conversation so far, oldest first, without the request being answered. Only what was really said counts, not what a window looked up for itself.</summary>
     List<(string, string)> Talk()
     {
-        var away = CloudMind.Away(k.Settings); var t = k.Db.Query("SELECT who,text FROM turns WHERE at>$t AND session<>'screen' ORDER BY id DESC LIMIT $n", new { t = k.Clock.Now.AddMinutes(away ? -20 : -45), n = away ? 7 : 25 }, r => (r.Str("who") == "owner" ? "user" : "assistant", r.Str("text")));
-        if (t.Count > 0 && t[0].Item1 == "user") t.RemoveAt(0); t.Reverse(); while (t.Count > 0 && t[0].Item1 != "user") t.RemoveAt(0); return [.. t.Select(x => (x.Item1, x.Item2.Length > 900 ? x.Item2[..900] + "…" : x.Item2))];
+        var away = CloudMind.Away(k.Settings); var t = k.Db.Query("SELECT who,text FROM turns WHERE at>$t AND session<>'screen' ORDER BY id DESC LIMIT $n", new { t = k.Clock.Now.AddMinutes(away ? -20 : -45), n = away ? 5 : 15 }, r => (r.Str("who") == "owner" ? "user" : "assistant", r.Str("text")));
+        if (t.Count > 0 && t[0].Item1 == "user") t.RemoveAt(0); t.Reverse(); while (t.Count > 0 && t[0].Item1 != "user") t.RemoveAt(0); var cap = away ? 450 : 700; return [.. t.Select(x => (x.Item1, x.Item2.Length > cap ? x.Item2[..cap] + "…" : x.Item2))];
     }
 
     /// <summary>
@@ -446,14 +446,14 @@ public sealed partial class Assistant(Kernel k)
         }
         if (Regex.IsMatch(text, @"\b(research|deep dive|investigate)\b", RegexOptions.IgnoreCase) && NeedsDepth(text + " research")) return await Research.Topic(k, text, lang, c);
         var deep = Mangekyo || NeedsDepth(text); var run = new Run { Words = text }; run.Seen(text); if (deep) k.Core("deep", "Thinking it through"); var opened = deep; string? ask = null; Scene? shown = null;
-        var did = new List<string>(); var head = Title(text.Length > 64 ? text[..62].TrimEnd() + "…" : text); var tools = Tools.For(k, this, text, lang, run, (id, s) => { ask = id; shown = s; }, s => shown = s); var talk = Talk(); talk.Add(("user", Context(text, lang) + text));
+        var did = new List<string>(); var head = Title(text.Length > 64 ? text[..62].TrimEnd() + "…" : text); var allTools = Tools.For(k, this, text, lang, run, (id, s) => { ask = id; shown = s; }, s => shown = s); var tools = Tools.SelectFor(allTools, text, deep); var talk = Talk(); talk.Add(("user", Context(text, lang) + text));
         Task<Thought> Think(bool must = false) => k.Cortex.Think(Persona(lang, deep), talk, must ? [.. tools, None] : tools, deep, run.Private, n =>
         {
             var d = Tools.Doing(n); if (!opened) { opened = true; k.Core("open", d); } else k.Core("step", d); if (did.Count == 0 || did[^1] != d) did.Add(d); if (did.Count > 1) k.Steps(head, did, did.Count - 1);
-        }, c, maxSteps: deep ? 30 : 20, taints: Tools.Outside, must: must);
+        }, c, maxSteps: deep ? 16 : 8, taints: Tools.Outside, must: must);
         var thought = await Think();
         // "I'll remind you at 6:34" with no reminder behind it is worse than no answer. Nothing was done, so asking once more can't do anything twice.
-        if (ask == null && run.Verified + run.Failed == 0 && Claims(thought.Text) && !Regex.IsMatch(text, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase))
+        if (ask == null && run.Verified + run.Failed == 0 && text.Trim().Length >= 5 && Claims(thought.Text) && !Regex.IsMatch(text, @"^\s*(did|have|has|had|what|when|which|why|kya|क्या)\b", RegexOptions.IgnoreCase))
         {
             Log.Info("claimed without acting; asked again"); talk.Add(("assistant", thought.Text)); talk.Add(("user", "[Check, not from the owner] You said you did or will do something, but no tool ran, so nothing happened. Call the right tool now, or none_fits.")); thought = await Think(true);
             if (ask == null && run.Verified + run.Failed == 0 && Claims(thought.Text)) thought = thought with { Text = L(lang, "I haven't done that. I couldn't turn it into an action, so please say it more directly.", "Yeh abhi nahi hua. Thoda seedha boliye, jaise “30 minute baad yaad dilana”.", "यह अभी नहीं हुआ। थोड़ा सीधे बोलिए।") };
